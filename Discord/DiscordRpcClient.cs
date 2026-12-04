@@ -129,7 +129,7 @@ public sealed class DiscordRpcClient : IDisposable
             var pipe = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
             try
             {
-                using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct, _cts.Token);
+                using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
                 timeoutCts.CancelAfter(250);
                 await pipe.ConnectAsync(timeoutCts.Token).ConfigureAwait(false);
                 return pipe;
@@ -230,7 +230,7 @@ public sealed class DiscordRpcClient : IDisposable
         try
         {
             await SendFrameAsync(1, req.ToJsonString(), ct).ConfigureAwait(false);
-            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct, _cts.Token);
             timeoutCts.CancelAfter(TimeSpan.FromSeconds(15));
             using (timeoutCts.Token.Register(() => tcs.TrySetCanceled()))
             {
