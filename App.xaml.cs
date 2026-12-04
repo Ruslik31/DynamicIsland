@@ -129,8 +129,6 @@ public partial class App : Application
         // 3. Проверка автозагрузки Windows на случай, если старый файл прописан там
         CheckAutostartRedirection(currentExePath, currentVersion);
 
-        Updater.CleanUp();
-
         base.OnStartup(e);
         DispatcherUnhandledException += (_, args) =>
         {
@@ -138,6 +136,7 @@ public partial class App : Application
             args.Handled = true;
         };
         new MainWindow().Show();
+        if (e.Args.Contains(Updater.RestartedFlag)) Updater.CleanUp();
     }
 
     private static void CheckAutostartRedirection(string currentExePath, Version currentVersion)

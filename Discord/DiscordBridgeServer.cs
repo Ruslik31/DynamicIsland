@@ -26,15 +26,23 @@ public sealed class DiscordBridgeServer : IDisposable
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     private readonly string _configPath;
-    private readonly string _token;
-    private HttpListener _listener = null!;
-    private CancellationTokenSource _cts = new();
+    private Run? _run;
+    private bool _disposed;
     private readonly object _gate = new();
     private Connection? _active;
+
+    private sealed class Run(HttpListener listener)
+    {
+        public HttpListener Listener { get; } = listener;
+        public CancellationTokenSource Cancellation { get; } = new();
+        public string TokenText { get; } = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+        public CancellationToken StopToken => Cancellation.Token;
+    }
 
     private sealed class Connection
     {
         public required WebSocket Socket { get; init; }
+        public required CancellationToken StopToken { get; init; }
         public readonly SemaphoreSlim SendLock = new(1, 1);
     }
 
@@ -56,30 +64,46 @@ public sealed class DiscordBridgeServer : IDisposable
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "DiscordIsland");
         Directory.CreateDirectory(dir);
         _configPath = Path.Combine(dir, "bridge.json");
-        _token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
     }
 
     public void Start()
     {
-        if (_cts.IsCancellationRequested) _cts = new CancellationTokenSource();
-        Port = Listen(PreferredPort) ? PreferredPort : ListenOnFreePort();
-        var cfg = JsonSerializer.Serialize(new { port = Port, token = _token, pid = Environment.ProcessId });
-        File.WriteAllText(_configPath, cfg, new UTF8Encoding(false));
-        _ = Task.Run(AcceptLoop);
+        lock (_gate)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            if (_run is not null) return;
+            var listener = Listen(PreferredPort);
+            int port = PreferredPort;
+            if (listener is null) (listener, port) = ListenOnFreePort();
+            var run = new Run(listener);
+            try
+            {
+                var cfg = JsonSerializer.Serialize(new { port, token = run.TokenText, pid = Environment.ProcessId });
+                File.WriteAllText(_configPath, cfg, new UTF8Encoding(false));
+            }
+            catch
+            {
+                listener.Close();
+                run.Cancellation.Dispose();
+                throw;
+            }
+            _run = run;
+            Port = port;
+            _ = Task.Run(() => AcceptLoop(run));
+        }
     }
 
-    private bool Listen(int port)
+    private static HttpListener? Listen(int port)
     {
         // после неудачного Start() HttpListener уничтожается, поэтому на каждую попытку новый
         var listener = new HttpListener();
         listener.Prefixes.Add($"http://127.0.0.1:{port}/");
         try { listener.Start(); }
-        catch (HttpListenerException) { return false; }
-        _listener = listener;
-        return true;
+        catch (HttpListenerException) { listener.Close(); return null; }
+        return listener;
     }
 
-    private int ListenOnFreePort()
+    private static (HttpListener Listener, int Port) ListenOnFreePort()
     {
         for (var attempt = 0; attempt < 20; attempt++)
         {
@@ -87,7 +111,7 @@ public sealed class DiscordBridgeServer : IDisposable
             probe.Start();
             var port = ((IPEndPoint)probe.LocalEndpoint).Port;
             probe.Stop();
-            if (Listen(port)) return port;
+            if (Listen(port) is { } listener) return (listener, port);
         }
         throw new InvalidOperationException("Не удалось занять локальный порт для моста Discord.");
     }
@@ -123,10 +147,10 @@ public sealed class DiscordBridgeServer : IDisposable
     {
         try
         {
-            await c.SendLock.WaitAsync(_cts.Token);
+            await c.SendLock.WaitAsync(c.StopToken);
             try
             {
-                await c.Socket.SendAsync(Encoding.UTF8.GetBytes(json), WebSocketMessageType.Text, true, _cts.Token);
+                await c.Socket.SendAsync(Encoding.UTF8.GetBytes(json), WebSocketMessageType.Text, true, c.StopToken);
             }
             finally { c.SendLock.Release(); }
         }
@@ -135,21 +159,22 @@ public sealed class DiscordBridgeServer : IDisposable
 
     // ---------- приём ----------
 
-    private async Task AcceptLoop()
+    private async Task AcceptLoop(Run run)
     {
-        while (!_cts.IsCancellationRequested)
+        while (!run.StopToken.IsCancellationRequested)
         {
             HttpListenerContext ctx;
-            try { ctx = await _listener.GetContextAsync(); }
+            try { ctx = await run.Listener.GetContextAsync(); }
             catch { return; }
-            _ = Task.Run(() => Accept(ctx));
+            _ = Task.Run(() => Accept(ctx, run));
         }
     }
 
-    private async Task Accept(HttpListenerContext ctx)
+    private async Task Accept(HttpListenerContext ctx, Run run)
     {
         try
         {
+            if (run.StopToken.IsCancellationRequested) { ctx.Response.Abort(); return; }
             var origin = ctx.Request.Headers["Origin"];
             if (!ctx.Request.IsWebSocketRequest || origin is null || !AllowedOrigins.Contains(origin, StringComparer.OrdinalIgnoreCase))
             {
@@ -158,7 +183,7 @@ public sealed class DiscordBridgeServer : IDisposable
                 return;
             }
             var wsCtx = await ctx.AcceptWebSocketAsync(null);
-            await Serve(wsCtx.WebSocket);
+            await Serve(wsCtx.WebSocket, run);
         }
         catch
         {
@@ -166,24 +191,24 @@ public sealed class DiscordBridgeServer : IDisposable
         }
     }
 
-    private async Task Serve(WebSocket ws)
+    private async Task Serve(WebSocket ws, Run run)
     {
-        var conn = new Connection { Socket = ws };
+        var conn = new Connection { Socket = ws, StopToken = run.StopToken };
         var authed = false;
         try
         {
             var buffer = new byte[16 * 1024];
             using var hello = new CancellationTokenSource(TimeSpan.FromSeconds(3));
-            using var helloLinked = CancellationTokenSource.CreateLinkedTokenSource(_cts.Token, hello.Token);
-            var message = new MemoryStream();
+            using var helloLinked = CancellationTokenSource.CreateLinkedTokenSource(conn.StopToken, hello.Token);
+            using var message = new MemoryStream();
 
-            while (ws.State == WebSocketState.Open)
+            while (!conn.StopToken.IsCancellationRequested && ws.State == WebSocketState.Open)
             {
                 message.SetLength(0);
                 WebSocketReceiveResult r;
                 do
                 {
-                    r = await ws.ReceiveAsync(buffer, authed ? _cts.Token : helloLinked.Token);
+                    r = await ws.ReceiveAsync(buffer, authed ? conn.StopToken : helloLinked.Token);
                     if (r.MessageType == WebSocketMessageType.Close) return;
                     message.Write(buffer, 0, r.Count);
                     if (message.Length > MaxMessage) return;
@@ -194,48 +219,56 @@ public sealed class DiscordBridgeServer : IDisposable
 
                 if (!authed)
                 {
-                    if (!TryHello(text, conn, out var info)) return;
+                    if (!TryHello(text, conn, run)) return;
                     authed = true;
-                    Connected?.Invoke(info);
                     continue;
                 }
-                Handle(text);
+                lock (_gate)
+                {
+                    if (!ReferenceEquals(_run, run) || !ReferenceEquals(_active, conn)) return;
+                    Handle(text);
+                }
             }
         }
         catch { /* сокет закрыт или таймаут приветствия */ }
         finally
         {
-            var wasActive = false;
-            lock (_gate)
-            {
-                if (ReferenceEquals(_active, conn)) { _active = null; wasActive = true; }
-            }
             try { ws.Abort(); } catch { /* уже закрыт */ }
             ws.Dispose();
-            if (wasActive) Disconnected?.Invoke();
+            lock (_gate)
+            {
+                if (ReferenceEquals(_run, run) && ReferenceEquals(_active, conn))
+                {
+                    _active = null;
+                    Disconnected?.Invoke();
+                }
+            }
         }
     }
 
-    private bool TryHello(string text, Connection conn, out HelloInfo info)
+    private bool TryHello(string text, Connection conn, Run run)
     {
-        info = default!;
         try
         {
             var node = JsonNode.Parse(text);
             if (node?["t"]?.GetValue<string>() != "hello") return false;
             var given = node["token"]?.GetValue<string>() ?? "";
-            if (given.Length != _token.Length ||
-                !CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(given), Encoding.ASCII.GetBytes(_token)))
+            if (given.Length != run.TokenText.Length ||
+                !CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(given), Encoding.ASCII.GetBytes(run.TokenText)))
                 return false;
 
-            Connection? old;
-            lock (_gate) { old = _active; _active = conn; }
-            try { old?.Socket.Abort(); } catch { /* уже закрыт */ }
-
             var caps = node["caps"]?.Deserialize<Dictionary<string, bool>>(Json) ?? new();
-            info = new HelloInfo(node["plugin"]?.GetValue<string>() ?? "?", node["discord"]?.GetValue<string>(), caps);
-            _ = SendAsync(conn, "{\"t\":\"welcome\"}");
-            return true;
+            var info = new HelloInfo(node["plugin"]?.GetValue<string>() ?? "?", node["discord"]?.GetValue<string>(), caps);
+            lock (_gate)
+            {
+                if (!ReferenceEquals(_run, run)) return false;
+                var old = _active;
+                _active = conn;
+                try { old?.Socket.Abort(); } catch { /* уже закрыт */ }
+                _ = SendAsync(conn, "{\"t\":\"welcome\"}");
+                Connected?.Invoke(info);
+                return true;
+            }
         }
         catch { return false; }
     }
@@ -265,18 +298,30 @@ public sealed class DiscordBridgeServer : IDisposable
 
     public void Stop()
     {
-        try { _cts.Cancel(); } catch { }
-        try { _listener?.Close(); } catch { }
-        lock (_gate) { try { _active?.Socket.Abort(); } catch { } _active = null; }
-        try { File.Delete(_configPath); } catch { }
-        Disconnected?.Invoke();
+        lock (_gate) StopCore(notify: true);
     }
 
     public void Dispose()
     {
-        _cts.Cancel();
-        try { _listener.Close(); } catch { /* уже закрыт */ }
-        lock (_gate) { try { _active?.Socket.Abort(); } catch { /* уже закрыт */ } _active = null; }
-        try { File.Delete(_configPath); } catch { /* файл мог быть удалён */ }
+        lock (_gate)
+        {
+            if (_disposed) return;
+            _disposed = true;
+            StopCore(notify: false);
+        }
+    }
+
+    private void StopCore(bool notify)
+    {
+        var run = _run;
+        if (run is null) return;
+        var active = _active;
+        _run = null;
+        _active = null;
+        try { run.Cancellation.Cancel(); } catch { }
+        try { run.Listener.Close(); } catch { }
+        try { active?.Socket.Abort(); } catch { }
+        try { File.Delete(_configPath); } catch { }
+        if (notify) Disconnected?.Invoke();
     }
 }

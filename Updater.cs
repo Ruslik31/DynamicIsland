@@ -95,8 +95,8 @@ sealed class Updater
         try
         {
             await DownloadAsync();
-            ReplaceExe();
-            Process.Start(new ProcessStartInfo(ExePath, RestartedFlag) { UseShellExecute = false });
+            ReplaceAndLaunch(ExePath, OldPath, DownloadPath,
+                () => Process.Start(new ProcessStartInfo(ExePath, RestartedFlag) { UseShellExecute = false }));
             return true;
         }
         catch (Exception ex)
@@ -143,16 +143,23 @@ sealed class Updater
             throw new InvalidDataException("The update does not match the hash GitHub gives for it.");
     }
 
-    static void ReplaceExe()
+    internal static void ReplaceAndLaunch(string exePath, string oldPath, string downloadPath, Func<Process?> launch)
     {
-        File.Move(ExePath, OldPath, true);
+        // Do not overwrite an existing recovery copy from an earlier failed update.
+        File.Move(exePath, oldPath);
         try
         {
-            File.Move(DownloadPath, ExePath);
+            File.Move(downloadPath, exePath);
+            using Process restarted = launch()
+                ?? throw new InvalidOperationException("Could not start the updated executable.");
         }
-        catch
+        catch (Exception installError)
         {
-            File.Move(OldPath, ExePath);
+            try { File.Move(oldPath, exePath, overwrite: true); }
+            catch (Exception rollbackError)
+            {
+                throw new AggregateException("Update failed and the previous executable could not be restored. The backup was kept.", installError, rollbackError);
+            }
             throw;
         }
     }

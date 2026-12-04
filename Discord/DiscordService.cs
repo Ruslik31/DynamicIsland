@@ -14,7 +14,7 @@ sealed class DiscordService : IDisposable
     static readonly VoiceState NoCall = new(null, [], false, false);
 
     readonly Dispatcher _dispatcher;
-    readonly DiscordBridgeServer _bridge = new();
+    DiscordBridgeServer _bridge;
     DiscordRpcClient _rpc;
     readonly HashSet<string> _speaking = [];
 
@@ -27,13 +27,25 @@ sealed class DiscordService : IDisposable
 
         _rpc = CreateRpcClient();
 
-        // Мост BetterDiscord / Vesktop (для плагинов и сообщений)
-        _bridge.Connected += hello => Post(() => OnBridgeLinked(hello));
-        _bridge.Disconnected += () => Post(OnBridgeUnlinked);
-        _bridge.SelfChanged += user => Post(() => { if (!_rpc.IsConnected) Me = user; });
-        _bridge.VoiceChanged += state => Post(() => OnBridgeVoice(state));
-        _bridge.SpeakingChanged += (id, on) => Post(() => { if (!_rpc.IsConnected) OnSpeaking(id, on); });
-        _bridge.MessageReceived += message => Post(() => MessageReceived?.Invoke(message));
+        _bridge = CreateBridge();
+    }
+
+    DiscordBridgeServer CreateBridge()
+    {
+        var bridge = new DiscordBridgeServer();
+        // A callback already queued on the UI thread can outlive its bridge.
+        void PostCurrent(Action action) => Post(() =>
+        {
+            if (ReferenceEquals(_bridge, bridge) && Started) action();
+        });
+
+        bridge.Connected += hello => PostCurrent(() => OnBridgeLinked(hello));
+        bridge.Disconnected += () => PostCurrent(OnBridgeUnlinked);
+        bridge.SelfChanged += user => PostCurrent(() => { if (!_rpc.IsConnected) Me = user; });
+        bridge.VoiceChanged += state => PostCurrent(() => OnBridgeVoice(state));
+        bridge.SpeakingChanged += (id, on) => PostCurrent(() => { if (!_rpc.IsConnected) OnSpeaking(id, on); });
+        bridge.MessageReceived += message => PostCurrent(() => MessageReceived?.Invoke(message));
+        return bridge;
     }
 
     DiscordRpcClient CreateRpcClient()
@@ -102,7 +114,10 @@ sealed class DiscordService : IDisposable
         var oldRpc = _rpc;
         _rpc = CreateRpcClient();
         oldRpc.Dispose();
-        try { _bridge.Stop(); } catch { }
+        var oldBridge = _bridge;
+        _bridge = CreateBridge();
+        oldBridge.Dispose();
+        PluginVersion = DiscordVersion = "";
         _rpcVoice = NoCall;
         _bridgeVoice = NoCall;
         Voice = NoCall;
@@ -178,27 +193,23 @@ sealed class DiscordService : IDisposable
 
     public void ToggleMute()
     {
-        if (_rpc.IsConnected) _rpc.ToggleMute();
-        if (_bridge.IsConnected) _bridge.ToggleMute();
+        if (!_bridge.ToggleMute() && _rpc.IsConnected) _rpc.ToggleMute();
     }
 
     public void ToggleDeafen()
     {
-        if (_rpc.IsConnected) _rpc.ToggleDeafen();
-        if (_bridge.IsConnected) _bridge.ToggleDeafen();
+        if (!_bridge.ToggleDeafen() && _rpc.IsConnected) _rpc.ToggleDeafen();
     }
 
     public void Leave()
     {
-        if (_rpc.IsConnected) _rpc.Leave();
-        if (_bridge.IsConnected) _bridge.Leave();
+        if (!_bridge.Leave() && _rpc.IsConnected) _rpc.Leave();
     }
 
     public void SetUserVolume(string userId, int percent)
     {
         int clamped = Math.Clamp(percent, 0, 200);
-        if (_rpc.IsConnected) _rpc.SetUserVolume(userId, clamped);
-        if (_bridge.IsConnected) _bridge.SetUserVolume(userId, clamped);
+        if (!_bridge.SetUserVolume(userId, clamped) && _rpc.IsConnected) _rpc.SetUserVolume(userId, clamped);
     }
 
     public void Refresh()
