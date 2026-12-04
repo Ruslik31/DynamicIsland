@@ -407,6 +407,19 @@ public partial class MainWindow : Window
         UpdateTargets();
     }
 
+    void FinishUpdate()
+    {
+        // The new instance waits for this process. Do not depend on a fade animation finishing.
+        try
+        {
+            _ticker.Stop();
+            _updateCheckTimer.Stop();
+            Safely(() => _alarm.Stop());
+            Safely(() => _discord.Dispose());
+        }
+        finally { Application.Current.Shutdown(); }
+    }
+
     void Exit()
     {
         _ticker.Stop();
@@ -481,7 +494,7 @@ public partial class MainWindow : Window
             Panel.Record => _obs.Recording ? View.RecordBig : View.RecordSet,
             Panel.Timer when _countdown.IsActive => View.TimerBig,
             Panel.Timer or Panel.Player => MusicOn ? View.MediaBig : ShowsVoice ? View.VoiceBig : View.IdleBig,
-            _ => _transientView ?? (_updater.State == Updater.Stage.Loading ? View.Loading
+            _ => _transientView ?? (_updater.IsUpdating ? View.Loading
                 : ShowsVoice ? View.Voice : IsMediaActive ? View.Media : _obs.Recording ? View.Record : _countdown.IsActive ? View.Timer : View.Idle),
         };
         if (!Settings.DiscordEnabled)

@@ -139,13 +139,13 @@ public partial class MainWindow
     async void Update_Click(object sender, RoutedEventArgs e)
     {
         if (_updater.State != Updater.Stage.Available) await _updater.CheckAsync(true);
-        else if (await _updater.InstallAsync()) Exit();
+        else if (await _updater.InstallAsync()) FinishUpdate();
     }
 
     void RefreshUpdatePage()
     {
         Updater.Stage stage = _updater.State;
-        bool loading = stage == Updater.Stage.Loading, found = loading || stage == Updater.Stage.Available;
+        bool loading = _updater.IsUpdating, found = loading || stage == Updater.Stage.Available;
         Version version = found ? _updater.LatestVersion! : Updater.CurrentVersion;
 
         UpdateText.Foreground = found ? _orange : _dim;
@@ -155,6 +155,7 @@ public partial class MainWindow
         UpdateFrom.Text = stage switch
         {
             Updater.Stage.Checking => "проверяю…",
+            Updater.Stage.Installing => "устанавливаю и перезапускаю…",
             Updater.Stage.Latest => "последняя версия",
             Updater.Stage.Failed => "не получилось",
             _ => found ? "вместо " + Updater.CurrentVersion : "",
@@ -184,8 +185,9 @@ public partial class MainWindow
 
     void ShowUpdateProgress()
     {
-        UpdateBytes.Text = $"{_updater.DownloadedBytes >> MegabyteShift} из {_updater.TotalBytes >> MegabyteShift} МБ";
-        LoadingText.Text = _updater.Percent + "%";
+        bool installing = _updater.State == Updater.Stage.Installing;
+        UpdateBytes.Text = installing ? "Устанавливаю обновление…" : $"{_updater.DownloadedBytes >> MegabyteShift} из {_updater.TotalBytes >> MegabyteShift} МБ";
+        LoadingText.Text = installing ? "Установка…" : _updater.Percent + "%";
         var fill = new DoubleAnimation(_updater.Percent / 100.0, Ms(200));
         UpdateRing.BeginAnimation(Ring.ProgressProperty, fill);
         LoadingRing.BeginAnimation(Ring.ProgressProperty, fill);

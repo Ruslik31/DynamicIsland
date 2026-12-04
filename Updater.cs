@@ -9,7 +9,7 @@ namespace DynamicIsland;
 
 sealed class Updater
 {
-    public enum Stage { Idle, Checking, Latest, Available, Loading, Failed }
+    public enum Stage { Idle, Checking, Latest, Available, Loading, Installing, Failed }
 
     public const string RestartedFlag = "--updated";
 
@@ -39,6 +39,7 @@ sealed class Updater
     public event Action? Changed;
 
     public Stage State { get; private set; }
+    public bool IsUpdating => State is Stage.Loading or Stage.Installing;
 
     public Version? LatestVersion { get; private set; }
 
@@ -56,7 +57,7 @@ sealed class Updater
 
     public async Task CheckAsync(bool force = false)
     {
-        if (State is Stage.Checking or Stage.Loading) return;
+        if (State == Stage.Checking || IsUpdating) return;
         if (!force && State != Stage.Failed && DateTime.UtcNow - _checkedAt < CheckInterval) return;
 
         SetState(Stage.Checking);
@@ -95,8 +96,9 @@ sealed class Updater
         try
         {
             await DownloadAsync();
-            ReplaceAndLaunch(ExePath, OldPath, DownloadPath,
-                () => Process.Start(new ProcessStartInfo(ExePath, RestartedFlag) { UseShellExecute = false }));
+            SetState(Stage.Installing);
+            await Task.Run(() => ReplaceAndLaunch(ExePath, OldPath, DownloadPath,
+                () => Process.Start(new ProcessStartInfo(ExePath, RestartedFlag) { UseShellExecute = false })));
             return true;
         }
         catch (Exception ex)
@@ -145,7 +147,9 @@ sealed class Updater
 
     internal static void ReplaceAndLaunch(string exePath, string oldPath, string downloadPath, Func<Process?> launch)
     {
-        // Do not overwrite an existing recovery copy from an earlier failed update.
+        // A recovery copy left by a previous interrupted update must not block this one.
+        if (!File.Exists(downloadPath)) throw new FileNotFoundException("The update file is missing.", downloadPath);
+        if (File.Exists(oldPath)) File.Move(oldPath, $"{oldPath}.backup-{Guid.NewGuid():N}");
         File.Move(exePath, oldPath);
         try
         {
