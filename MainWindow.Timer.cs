@@ -434,10 +434,10 @@ public partial class MainWindow
             return;
         }
 
+        Rect origin = _bottomMusicRect;
         SelectPanel(Panel.Player);
         UpdateView();
-        UpdateTargets();
-        BeginGrowFromBubble();
+        BeginGrowFromBottomMusic(origin);
         _collapseTimeout.Start(LongCollapseDelay);
     }
 

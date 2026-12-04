@@ -47,8 +47,10 @@ public partial class MainWindow
     readonly Glass _glass;
     readonly Spring[] _springs;
     Rect _clipRect = Rect.Empty;
+    double _bottomClipWidth, _sideClipWidth;
     double _clipRadius, _baseLeft;
     bool _morphing, _growing;
+    readonly Spring _islandShiftY = new(0, 300, 24);
     double _growBubbleX;
     Rect _pillRect = Rect.Empty, _bubbleRect = Rect.Empty, _growFrom = Rect.Empty;
     (int L, int T, int R, int B, int Rad)[] _region = [];
@@ -289,6 +291,7 @@ public partial class MainWindow
 
         _pillRect = pill;
         IslandShift.X = _islandShift.Value;
+        IslandShift.Y = _islandShiftY.Value;
         Pill.Width = w;
         Pill.Height = h;
         Pill.CornerRadius = new CornerRadius(r);
@@ -457,7 +460,9 @@ public partial class MainWindow
     void ApplyMotionBlur()
     {
         double speed = Math.Sqrt(_width.Velocity * _width.Velocity + _height.Velocity * _height.Velocity);
-        double smear = _morphing && _grab == Grab.None ? Math.Min(speed / MotionBlurSpeed, MaxMotionBlur) : 0;
+        // Avoid an off-screen blur pass while the lower music pill is also being animated.
+        bool twoPills = !_bottomMusicRect.IsEmpty || _normalTransition.Target > 0 || _islandShiftY.Value > 0;
+        double smear = _morphing && _grab == Grab.None && !twoPills ? Math.Min(speed / MotionBlurSpeed, MaxMotionBlur) : 0;
         _motionBlur.Radius = smear;
         Host.Effect = smear > MinMotionBlur ? _motionBlur : null;
     }
@@ -487,7 +492,11 @@ public partial class MainWindow
         bool apart = split > BubbleVisibleSplit && (music > 0 || record > 0 || timer > 0 || shelf > 0 || update > 0);
         Bubble.SetVisible(apart);
         Bubble.Width = wide;
-        BubbleBody.Clip = Squircle.Of(new Rect(0, 0, wide, Bubble.Height), Bubble.Height / 2);
+        if (apart && wide != _sideClipWidth)
+        {
+            _sideClipWidth = wide;
+            BubbleBody.Clip = Squircle.Of(new Rect(0, 0, wide, Bubble.Height), Bubble.Height / 2);
+        }
         BubbleMusic.Opacity = Math.Clamp(music * 2 - 1, 0, 1);
         BubbleMusic.Width = musicWidth;
         BubbleGlow.Width = wide;
@@ -534,15 +543,18 @@ public partial class MainWindow
             BottomMusicScale.ScaleX = BottomMusicScale.ScaleY = bottomScale;
             double normWidth = Math.Max(_bottomMusicWidth.Value, CompactMediaWidth);
             BottomMusic.Width = normWidth;
-            NormalMusicContent.Width = normWidth;
             CentreNormalLyrics();
-            double normBox = Math.Max(normWidth - LyricInset, 2 * LyricFadeEdge);
-            NormalLyricMask.EndPoint = new Point(normBox, 0);
-            NormalLyricMaskIn.Offset = LyricFadeEdge / normBox;
-            NormalLyricMaskOut.Offset = 1 - LyricFadeEdge / normBox;
-            BottomMusicBody.Clip = Squircle.Of(new Rect(0, 0, normWidth, 34), 17);
-            BottomMusicGlow.Width = normWidth;
-            BottomMusicGlow.Height = 34;
+            if (normWidth != _bottomClipWidth)
+            {
+                _bottomClipWidth = normWidth;
+                NormalMusicContent.Width = normWidth;
+                double normBox = Math.Max(normWidth - LyricInset, 2 * LyricFadeEdge);
+                NormalLyricMask.EndPoint = new Point(normBox, 0);
+                NormalLyricMaskIn.Offset = LyricFadeEdge / normBox;
+                NormalLyricMaskOut.Offset = 1 - LyricFadeEdge / normBox;
+                BottomMusicBody.Clip = Squircle.Of(new Rect(0, 0, normWidth, 34), 17);
+                BottomMusicGlow.Width = normWidth;
+            }
 
             double sideOffset = (pill.Width * scale + normWidth) / 2 + BubbleGap * split - tuck;
             double curX = sideOffset * (1 - normProg) + (_growing ? _growBubbleX : _bubbleDrag.Value);
@@ -552,12 +564,6 @@ public partial class MainWindow
             BottomMusicMove.Y = targetBottomY;
             BottomMusic.Opacity = Math.Clamp(normProg * 2 - 0.5, 0, 1);
             BottomMusic.IsHitTestVisible = normProg > 0.7 && !_growing;
-
-            string title = _media.HasTrack ? _media.Name : "";
-            if (string.IsNullOrEmpty(title) && !string.IsNullOrEmpty(TitleBig.Text)) title = TitleBig.Text;
-            NormalMusicTitle.Text = title;
-            string artist = string.IsNullOrWhiteSpace(_media.Artist) ? UnknownArtist : _media.Artist;
-            NormalMusicArtist.Text = _sourceName.Length > 0 ? _sourceName + " · " + artist : artist;
 
             double bottomX = (HostWidth - normWidth) / 2 + curX;
             double bottomShapeX = HostWidth / 2 + (bottomX - HostWidth / 2) / scale;
@@ -625,9 +631,35 @@ public partial class MainWindow
         StartShapeLoop();
     }
 
+    void BeginGrowFromBottomMusic(Rect origin)
+    {
+        if (origin.IsEmpty || _view != View.MediaBig) return;
+
+        double scale = Math.Max(_scale.Value, MinScale);
+        // Keep the destination that MorphTo selected; seed only the initial geometry.
+        static void Seed(Spring spring, double start)
+        {
+            double target = spring.Target;
+            spring.Snap(start);
+            spring.Target = target;
+        }
+
+        Seed(_width, origin.Width);
+        Seed(_height, Math.Max(origin.Height, MinPillSize));
+        Seed(_radius, origin.Height / 2);
+        Seed(_islandShift, (origin.Left + origin.Width / 2 - HostWidth / 2) * scale);
+        Seed(_islandShiftY, origin.Top * scale);
+        StartShapeLoop();
+    }
+
     void EndGrowFromBubble()
     {
-        if (!_growing) return;
+        _islandShiftY.Snap(0);
+        if (!_growing)
+        {
+            _islandShift.Snap(0);
+            return;
+        }
         _growing = false;
         _bubbleGrow.Snap(0);
         _islandShift.Snap(0);
