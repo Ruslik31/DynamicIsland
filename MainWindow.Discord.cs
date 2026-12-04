@@ -55,7 +55,7 @@ public partial class MainWindow
         }
         string[] args = Environment.GetCommandLineArgs();
         if (args.Contains("--demo")) _discord.StartDemo(args.Contains("--demo-message"));
-        else _discord.Start();
+        else _discord.Start(Settings.DiscordUsePlugin);
         SyncVoice();
         SyncDiscordTexts();
         SyncDiscordSwitches(false);
@@ -101,6 +101,11 @@ public partial class MainWindow
         MenuDiscord.Text = _discord.InCall ? "в звонке" : linked ? "подключён" : "ждёт Discord";
         DiscordDot.Fill = linked ? _green : (Brush)FindResource("Faint");
         SyncPluginRow();
+        if (!Settings.DiscordUsePlugin)
+        {
+            DiscordStatus.Text = _discord.IsRpcConnected ? "Только RPC · плагин выключен" : "Только RPC · жду Discord";
+            return;
+        }
         if (!linked)
         {
             DiscordStatus.Text = !_discord.Started
@@ -534,6 +539,14 @@ public partial class MainWindow
         ShowPanel(Panel.DiscordVoice);
     }
 
+    void DiscordUsePlugin_Click(object sender, RoutedEventArgs e)
+    {
+        Settings.DiscordUsePlugin = !Settings.DiscordUsePlugin;
+        _discord.SetBridgeEnabled(Settings.DiscordUsePlugin);
+        SyncDiscordSwitches(true);
+        SyncDiscordTexts();
+    }
+
     void DiscordVoiceBack_Click(object sender, RoutedEventArgs e) => ShowPanel(Panel.Discord);
 
     void DiscordMessagesRow_Click(object sender, RoutedEventArgs e) => ShowPanel(Panel.DiscordMessages);
@@ -543,6 +556,7 @@ public partial class MainWindow
     void SyncDiscordSwitches(bool animate)
     {
         DiscordEnabledSwitch.Set(Settings.DiscordEnabled, animate);
+        DiscordUsePluginSwitch.Set(Settings.DiscordUsePlugin, animate);
         DiscordLinkSwitch.Set(Settings.DiscordLink, animate);
         DiscordVoiceSwitch.Set(Settings.DiscordVoice, animate);
         DiscordSpeakingSwitch.Set(Settings.DiscordSpeaking, animate);

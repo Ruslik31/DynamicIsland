@@ -988,7 +988,7 @@
                     </StackPanel>
                 </Grid>
 
-                <Grid x:Name="DiscordPage" Width="300" Height="430" HorizontalAlignment="Center" VerticalAlignment="Top">
+                <Grid x:Name="DiscordPage" Width="300" Height="472" HorizontalAlignment="Center" VerticalAlignment="Top">
                     <local:RowList Margin="10,8,10,0">
                         <Button Style="{StaticResource BackButton}" Content="DISCORD" Click="DiscordBack_Click"/>
                         <Button Style="{StaticResource RowButton}" Click="DiscordEnabled_Click">
@@ -1018,6 +1018,14 @@
                                 <local:Icon Style="{StaticResource RowIcon}" Kind="Quote"/>
                                 <TextBlock Style="{StaticResource RowLabel}" Text="Сообщения"/>
                                 <local:Icon Style="{StaticResource RowChevron}"/>
+                            </Grid>
+                        </Button>
+                        <Button Style="{StaticResource RowButton}" Click="DiscordUsePlugin_Click"
+                                ToolTip="Отключает мост в островке. Подключение через RPC остаётся.">
+                            <Grid>
+                                <local:Icon Style="{StaticResource RowIcon}" Kind="Update"/>
+                                <TextBlock Style="{StaticResource RowLabel}" Text="Использовать плагин"/>
+                                <local:Toggle x:Name="DiscordUsePluginSwitch" Style="{StaticResource RowSwitch}"/>
                             </Grid>
                         </Button>
                         <Button Style="{StaticResource RowButton}" Click="DiscordPlugin_Click">

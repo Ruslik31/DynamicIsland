@@ -81,6 +81,7 @@ static class Settings
     const int MaxPosition = 4000;
     static int _position = Math.Clamp(Read(nameof(Position), 0), -MaxPosition, MaxPosition);
     static bool _discordEnabled = ReadSwitch(nameof(DiscordEnabled), true);
+    static bool _discordUsePlugin = ReadSwitch(nameof(DiscordUsePlugin), true);
     static bool _discordMusicBubble = ReadSwitch(nameof(DiscordMusicBubble)), _discordMusicMini = ReadSwitch(nameof(DiscordMusicMini), false);
     static int _discordMusicState = Math.Clamp(Read(nameof(DiscordMusicState), (int)DiscordMusicState.Normal), 0, 2);
     static bool _music = ReadSwitch(nameof(Music));
@@ -119,6 +120,12 @@ static class Settings
     static bool _compactMusicAnimation = ReadSwitch(nameof(CompactMusicAnimation), true);
 
     /// <summary>Интеграция с Discord: по умолчанию включена.</summary>
+    public static bool DiscordUsePlugin
+    {
+        get => _discordUsePlugin;
+        set => Write(nameof(DiscordUsePlugin), _discordUsePlugin = value);
+    }
+
     public static bool DiscordEnabled
     {
         get => _discordEnabled;

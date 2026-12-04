@@ -14,16 +14,19 @@ sealed class DiscordService : IDisposable
     static readonly VoiceState NoCall = new(null, [], false, false);
 
     readonly Dispatcher _dispatcher;
+    readonly string? _bridgeDirectory;
     DiscordBridgeServer _bridge;
+    bool _bridgeRunning, _demo;
     DiscordRpcClient _rpc;
     readonly HashSet<string> _speaking = [];
 
     VoiceState _bridgeVoice = NoCall;
     VoiceState _rpcVoice = NoCall;
 
-    public DiscordService(Dispatcher dispatcher)
+    public DiscordService(Dispatcher dispatcher, string? bridgeDirectory = null)
     {
         _dispatcher = dispatcher;
+        _bridgeDirectory = bridgeDirectory;
 
         _rpc = CreateRpcClient();
 
@@ -32,7 +35,7 @@ sealed class DiscordService : IDisposable
 
     DiscordBridgeServer CreateBridge()
     {
-        var bridge = new DiscordBridgeServer();
+        var bridge = new DiscordBridgeServer(_bridgeDirectory);
         // A callback already queued on the UI thread can outlive its bridge.
         void PostCurrent(Action action) => Post(() =>
         {
@@ -111,12 +114,11 @@ sealed class DiscordService : IDisposable
     public void Stop()
     {
         Started = false;
+        _demo = false;
         var oldRpc = _rpc;
         _rpc = CreateRpcClient();
         oldRpc.Dispose();
-        var oldBridge = _bridge;
-        _bridge = CreateBridge();
-        oldBridge.Dispose();
+        RetireBridge();
         PluginVersion = DiscordVersion = "";
         _rpcVoice = NoCall;
         _bridgeVoice = NoCall;
@@ -127,28 +129,44 @@ sealed class DiscordService : IDisposable
         VoiceChanged?.Invoke();
     }
 
-    public void Start()
+    public void Start(bool usePlugin)
     {
         if (Started) return;
+        _demo = false;
+        Started = true;
 
-        try
+        try { _rpc.Start(); }
+        catch (Exception ex) { App.Log(ex); }
+
+        SetBridgeEnabled(usePlugin);
+    }
+
+    public void SetBridgeEnabled(bool enabled)
+    {
+        if (!Started || _demo || enabled == _bridgeRunning) return;
+
+        if (enabled)
         {
-            _bridge.Start();
-        }
-        catch (Exception ex)
-        {
-            App.Log(ex);
+            try
+            {
+                _bridge.Start();
+                _bridgeRunning = true;
+            }
+            catch (Exception ex) { App.Log(ex); }
+            return;
         }
 
-        try
-        {
-            _rpc.Start();
-            Started = true;
-        }
-        catch (Exception ex)
-        {
-            App.Log(ex);
-        }
+        RetireBridge();
+        DiscordVersion = _rpc.IsConnected ? "Native" : "";
+        OnBridgeUnlinked();
+    }
+
+    private void RetireBridge()
+    {
+        var oldBridge = _bridge;
+        _bridge = CreateBridge();
+        _bridgeRunning = false;
+        oldBridge.Dispose();
     }
 
     /// <summary>
@@ -157,6 +175,7 @@ sealed class DiscordService : IDisposable
     /// </summary>
     public void StartDemo(bool withMessage)
     {
+        _demo = true;
         const string Defaults = "https://cdn.discordapp.com/embed/avatars/";
         VoiceMember Member(string id, string name, int avatar, bool self = false, bool mute = false, bool deaf = false, bool stream = false) =>
             new(id, name, $"{Defaults}{avatar}.png", self, mute, deaf, false, false, stream, false, false, 100, false);
