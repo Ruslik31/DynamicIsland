@@ -95,7 +95,7 @@ public partial class MainWindow
     void UpdateLyric(bool snap = false)
     {
         if (_view == View.MediaBig) UpdatePlayerLyrics(snap);
-        bool hasNormalMusic = WantsMusicBubble() && _normalTransition.Value > 0.05;
+        bool hasNormalMusic = _returningToBottomMusic || (WantsMusicBubble() && _normalTransition.Value > 0.05);
         if (_view != View.Media && !hasNormalMusic) return;
 
         LyricsService.Line[] lines = _lyrics.LinesFor(_media.Duration);

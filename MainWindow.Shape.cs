@@ -53,6 +53,7 @@ public partial class MainWindow
     readonly Spring _islandShiftY = new(0, 300, 30);
     bool _returningToBottomMusic, _openingFromBottomMusic, _fadingInBottomPlayer;
     double _musicReturnWidth = CompactMediaWidth;
+    bool _finishingBottomMusicReturn;
     double _growBubbleX;
     Rect _pillRect = Rect.Empty, _bubbleRect = Rect.Empty, _growFrom = Rect.Empty;
     (int L, int T, int R, int B, int Rad)[] _region = [];
@@ -201,7 +202,7 @@ public partial class MainWindow
 
         bool isNormal = Settings.DiscordMusicState == DiscordMusicState.Normal && music;
         _normalTransition.Target = isNormal ? 1 : 0;
-        if (!isNormal) _bottomMusicWidth.Target = CompactMediaWidth;
+        if (!isNormal && !_returningToBottomMusic) _bottomMusicWidth.Target = CompactMediaWidth;
 
         // В верхнем пузыре музыка видна только когда она НЕ в нормальном (нижнем) режиме!
         bool bubbleHasMusic = music && !isNormal;
@@ -322,8 +323,7 @@ public partial class MainWindow
         if (_morphing) FitViews(w, h);
         if (_fadingInBottomPlayer || _returningToBottomMusic)
         {
-            double progress = Math.Clamp((h - 68) / 80, 0, 1);
-            double opacity = progress * progress * (3 - 2 * progress);
+            double opacity = PlayerLayerOpacity(h);
             MediaBigView.Opacity = Shared.Opacity = opacity;
             MediaBigView.IsHitTestVisible = Shared.IsHitTestVisible = opacity > 0.9 && !_returningToBottomMusic;
         }
@@ -360,6 +360,12 @@ public partial class MainWindow
         UpdateWindowRegion(dpi);
     }
 
+    static double PlayerLayerOpacity(double height)
+    {
+        double progress = Math.Clamp((height - 68) / 80, 0, 1);
+        return progress * progress * (3 - 2 * progress);
+    }
+
     const int RegionMarginDip = 2;
 
     void RegionPiece(FrameworkElement el, double radius, List<(int L, int T, int R, int B, int Rad)> pieces, double dpi)
@@ -385,6 +391,7 @@ public partial class MainWindow
         if (Bubble.IsVisible) RegionPiece(Bubble, Bubble.RenderSize.Height / 2, pieces, dpi);
         if (BottomMusic.IsVisible) RegionPiece(BottomMusic, BottomMusic.RenderSize.Height / 2, pieces, dpi);
         if (PullHandle.IsVisible) RegionPiece(PullHandle, PullHandle.RenderSize.Height / 2, pieces, dpi);
+        if (ReturnVoiceLayer.IsVisible) RegionPiece(ReturnVoiceLayer, ReturnVoiceLayer.RenderSize.Height / 2, pieces, dpi);
         var next = pieces.ToArray();
         if (next.AsSpan().SequenceEqual(_region)) return;
         _region = next;
@@ -562,12 +569,12 @@ public partial class MainWindow
         // Нижний остров музыки (нормальный режим под Дискордом)
         double normProg = Math.Clamp(_normalTransition.Value, 0, 1);
         Rect bottomShape = Rect.Empty;
-        if (normProg > 0.01 && WantsMusicBubble())
+        if (_returningToBottomMusic || (normProg > 0.01 && WantsMusicBubble()))
         {
             BottomMusic.SetVisible(true);
-            double bottomScale = Math.Max(_bottomMusicScale.Value, MinScale);
+            double bottomScale = Math.Max(_returningToBottomMusic ? scale : _bottomMusicScale.Value, MinScale);
             BottomMusicScale.ScaleX = BottomMusicScale.ScaleY = bottomScale;
-            double normWidth = Math.Max(_bottomMusicWidth.Value, CompactMediaWidth);
+            double normWidth = _returningToBottomMusic ? _musicReturnWidth : Math.Max(_bottomMusicWidth.Value, CompactMediaWidth);
             BottomMusic.Width = normWidth;
             CentreNormalLyrics();
             if (normWidth != _bottomClipWidth)
@@ -586,17 +593,21 @@ public partial class MainWindow
             double curX = sideOffset * (1 - normProg) + (_growing ? _growBubbleX : _bubbleDrag.Value);
             double targetBottomY = (pill.Bottom + BubbleGap) * normProg + _bubbleDragY.Value;
 
-            BottomMusicMove.X = curX;
-            BottomMusicMove.Y = targetBottomY;
-            BottomMusic.Opacity = Math.Clamp(normProg * 2 - 0.5, 0, 1);
-            BottomMusic.IsHitTestVisible = normProg > 0.7 && !_growing;
+            BottomMusicMove.X = _returningToBottomMusic
+                ? (1 - scale) * normWidth / 2 + _islandShift.Value : curX;
+            BottomMusicMove.Y = _returningToBottomMusic
+                ? _islandShiftY.Value + (pill.Height - BottomMusic.Height) * scale / 2 : targetBottomY;
+            BottomMusic.Opacity = _returningToBottomMusic
+                ? 1 - PlayerLayerOpacity(pill.Height) : Math.Clamp(normProg * 2 - 0.5, 0, 1);
+            BottomMusic.IsHitTestVisible = !_returningToBottomMusic && normProg > 0.7 && !_growing;
 
             double bottomX = (HostWidth - normWidth) / 2 + curX;
             double bottomShapeX = HostWidth / 2 + (bottomX - HostWidth / 2) / scale;
             double bottomShapeY = targetBottomY / scale;
             double bottomShapeW = normWidth * bottomScale / scale;
             double bottomShapeH = 34 * bottomScale / scale;
-            bottomShape = new Rect(bottomShapeX, bottomShapeY, bottomShapeW, bottomShapeH);
+            if (!_returningToBottomMusic)
+                bottomShape = new Rect(bottomShapeX, bottomShapeY, bottomShapeW, bottomShapeH);
         }
         else
         {
@@ -605,7 +616,7 @@ public partial class MainWindow
         _bottomMusicRect = bottomShape;
 
         // Goo отрисовывает подложки и ободки для пилюли, верхнего пузыря и нижнего острова музыки
-        Body.SetShape(pill, r, shape, bottomShape);
+        Body.SetShape(pill, r, shape, _returningToBottomMusic ? PlaceReturningVoice(scale) : bottomShape);
 
         // Единая виртуальная система координат волны (Aura) на все острова и части
         double minLeft = pill.Left;
@@ -688,12 +699,42 @@ public partial class MainWindow
     static bool SpringAtRest(Spring spring) =>
         Math.Abs(spring.Value - spring.Target) < 0.02 && Math.Abs(spring.Velocity) < 0.1;
 
+    Rect PlaceReturningVoice(double scale)
+    {
+        PillShape voice = ShapeOf(View.Voice);
+        // Keep Discord anchored above the shrinking player, using its live avatar view.
+        double reveal = Math.Clamp((_islandShiftY.Value - (voice.Height * scale - 6)) / 6, 0, 1);
+        ReturnVoiceLayer.SetVisible(reveal > 0);
+        ReturnVoiceLayer.Width = voice.Width * scale;
+        ReturnVoiceLayer.Height = voice.Height * scale;
+        ReturnVoiceLayer.Opacity = reveal;
+        FitView(VoiceView, scale, (voice.Height * scale - VoiceView.Height) / 2);
+        return reveal <= 0 ? Rect.Empty : new Rect(
+            (HostWidth - voice.Width) / 2 - _islandShift.Value / scale,
+            -_islandShiftY.Value / scale, voice.Width, voice.Height);
+    }
+
+    void RestoreVoiceLayer()
+    {
+        if (!ReturnVoiceLayer.Children.Contains(VoiceView)) return;
+        ReturnVoiceLayer.Children.Remove(VoiceView);
+        ReturnVoiceLayer.SetVisible(false);
+        Host.Children.Add(VoiceView);
+        FitView(VoiceView, 1, 0);
+        SetPlayerLayer(VoiceView, false, 0);
+    }
+
     void BeginReturnToBottomMusic()
     {
         _fadingInBottomPlayer = false;
         SetPlayerLayer(MediaBigView, true, MediaBigView.Opacity);
         SetPlayerLayer(Shared, true, Shared.Opacity);
         _returningToBottomMusic = true;
+        Host.Children.Remove(VoiceView);
+        ReturnVoiceLayer.Children.Add(VoiceView);
+        SetPlayerLayer(VoiceView, true, 1);
+        UpdateLyric(true);
+        _musicReturnWidth = Math.Clamp(_bottomMusicWidth.Target, CompactMediaWidth, MaxCompactMediaWidth);
         _morphing = true;
         _width.Tune(330, 30);
         _height.Tune(400, 33);
@@ -706,6 +747,7 @@ public partial class MainWindow
     void FinishReturnToBottomMusic()
     {
         _returningToBottomMusic = false;
+        RestoreVoiceLayer();
         View target = TargetView();
         if (target == _view)
         {
@@ -722,8 +764,12 @@ public partial class MainWindow
             SetPlayerLayer(MediaBigView, false, 0);
             SetPlayerLayer(Shared, false, 0);
             _normalTransition.Snap(1);
+            _bottomMusicWidth.Snap(_musicReturnWidth);
+            _musicBubbleWanted = true;
         }
-        MorphTo(target);
+        _finishingBottomMusicReturn = HasBottomMusicDestination(target);
+        try { MorphTo(target); }
+        finally { _finishingBottomMusicReturn = false; }
         UpdateView();
     }
 
@@ -773,7 +819,7 @@ public partial class MainWindow
     {
         foreach (FrameworkElement view in _views.Values)
         {
-            if (view.Visibility != Visibility.Visible) continue;
+            if (view.Visibility != Visibility.Visible || (_returningToBottomMusic && view == VoiceView)) continue;
             FitView(view, Math.Clamp(Math.Min(w / view.Width, h / view.Height), MinViewScale, MaxViewScale), (h - view.Height) / 2);
         }
     }

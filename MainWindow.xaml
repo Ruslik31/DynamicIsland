@@ -1859,6 +1859,9 @@
             </Grid>
         </Border>
 
+        <Grid x:Name="ReturnVoiceLayer" HorizontalAlignment="Center" VerticalAlignment="Top"
+              Visibility="Collapsed" IsHitTestVisible="False"/>
+
         <Border x:Name="BottomMusic" Width="210" Height="34" CornerRadius="17" Visibility="Collapsed"
                 Background="Transparent" Padding="1"
                 HorizontalAlignment="Center" VerticalAlignment="Top" RenderTransformOrigin="0,0"

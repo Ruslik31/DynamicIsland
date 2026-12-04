@@ -503,6 +503,7 @@ public partial class MainWindow : Window
         if (_returningToBottomMusic)
         {
             _returningToBottomMusic = false;
+            RestoreVoiceLayer();
             if (target == _view)
             {
                 _islandShiftY.Target = 0;
@@ -555,7 +556,9 @@ public partial class MainWindow : Window
         foreach (Spring spring in _spotSprings) spring.Tune(_height.Stiffness, _height.Damping);
 
         _morphing = true;
-        if (_openingFromBottomMusic && target == View.MediaBig)
+        if (_finishingBottomMusicReturn && target == View.Voice)
+            SetPlayerLayer(VoiceView, true, 1);
+        else if (_openingFromBottomMusic && target == View.MediaBig)
         {
             foreach (FrameworkElement view in _views.Values)
                 if (view != MediaBigView && view.IsVisible) SetPlayerLayer(view, false, 0);
