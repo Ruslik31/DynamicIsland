@@ -24,6 +24,7 @@ module.exports = class DiscordIslandBridge {
         this.settings = Object.assign({}, DEFAULTS, BdApi.Data.load(PLUGIN, "settings") || {});
         this.stopped = false;
         this.sock = null;
+        this.pingTimer = null;
         this.authed = false;
         this.retryMs = 1000;
         this.timers = new Set();
@@ -52,6 +53,8 @@ module.exports = class DiscordIslandBridge {
         try { BdApi.Patcher.unpatchAll(PLUGIN); } catch (e) { /* ничего */ }
         for (const t of this.timers) clearTimeout(t);
         this.timers.clear();
+        clearInterval(this.pingTimer);
+        this.pingTimer = null;
         const s = this.sock;
         this.sock = null;
         if (s) { try { s.onclose = null; s.close(); } catch (e) { /* ничего */ } }
@@ -128,7 +131,7 @@ module.exports = class DiscordIslandBridge {
         this.sock = ws;
         this.authed = false;
 
-        const ping = setInterval(() => { if (ws.readyState === 1) ws.send('{"t":"ping"}'); }, 15000);
+        const ping = this.pingTimer = setInterval(() => { if (ws.readyState === 1) ws.send('{"t":"ping"}'); }, 15000);
         ws.onopen = () => {
             this.retryMs = 1000;
             ws.send(JSON.stringify({
@@ -140,6 +143,7 @@ module.exports = class DiscordIslandBridge {
         ws.onerror = () => { /* onclose придёт следом */ };
         ws.onclose = () => {
             clearInterval(ping);
+            if (this.pingTimer === ping) this.pingTimer = null;
             if (this.sock !== ws) return;
             this.sock = null;
             this.authed = false;

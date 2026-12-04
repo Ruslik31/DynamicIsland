@@ -24,7 +24,8 @@ public sealed class DiscordRpcClient : IDisposable
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(10) };
 
     private readonly string _tokenFilePath;
-    private CancellationTokenSource _cts = new();
+    private readonly CancellationTokenSource _cts = new();
+    private Task? _worker;
     private readonly SemaphoreSlim _sendLock = new(1, 1);
     private readonly Dictionary<string, TaskCompletionSource<JsonElement>> _pendingRequests = [];
     private readonly Dictionary<string, string> _guildNames = [];
@@ -65,39 +66,39 @@ public sealed class DiscordRpcClient : IDisposable
 
     public void Start()
     {
-        if (_disposed) return;
-        if (_cts.IsCancellationRequested) _cts = new CancellationTokenSource();
-        _ = Task.Run(WorkerLoopAsync);
+        if (_disposed || _cts.IsCancellationRequested || _worker is not null) return;
+        var ct = _cts.Token;
+        _worker = Task.Run(() => WorkerLoopAsync(ct));
     }
 
     public void Stop()
     {
-        try { _cts.Cancel(); } catch { }
-        try { _pipe?.Dispose(); } catch { }
-        _pipe = null;
-        CleanupSession();
+        _cts.Cancel();
+        try { Interlocked.Exchange(ref _pipe, null)?.Dispose(); } catch { }
+        // The worker owns session cleanup. Do not clear its state from the UI thread.
     }
 
     // ---------- фоновый жизненный цикл соединения ----------
 
-    private async Task WorkerLoopAsync()
+    private async Task WorkerLoopAsync(CancellationToken ct)
     {
-        while (!_cts.IsCancellationRequested && !_disposed)
+        while (!ct.IsCancellationRequested)
         {
             NamedPipeClientStream? pipe = null;
             try
             {
-                pipe = await ConnectToAnyPipeAsync(_cts.Token).ConfigureAwait(false);
+                pipe = await ConnectToAnyPipeAsync(ct).ConfigureAwait(false);
                 if (pipe is null)
                 {
-                    await Task.Delay(2500, _cts.Token).ConfigureAwait(false);
+                    await Task.Delay(2500, ct).ConfigureAwait(false);
                     continue;
                 }
 
+                ct.ThrowIfCancellationRequested();
                 _pipe = pipe;
-                await RunSessionAsync(pipe, _cts.Token).ConfigureAwait(false);
+                await RunSessionAsync(pipe, ct).ConfigureAwait(false);
             }
-            catch (OperationCanceledException) when (_cts.IsCancellationRequested)
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
                 break;
             }
@@ -114,10 +115,9 @@ public sealed class DiscordRpcClient : IDisposable
                 }
             }
 
-            if (!_cts.IsCancellationRequested && !_disposed)
-            {
-                await Task.Delay(2000, _cts.Token).ConfigureAwait(false);
-            }
+            if (ct.IsCancellationRequested) break;
+            try { await Task.Delay(2000, ct).ConfigureAwait(false); }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { break; }
         }
     }
 
@@ -129,7 +129,7 @@ public sealed class DiscordRpcClient : IDisposable
             var pipe = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
             try
             {
-                using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct, _cts.Token);
                 timeoutCts.CancelAfter(250);
                 await pipe.ConnectAsync(timeoutCts.Token).ConfigureAwait(false);
                 return pipe;
@@ -207,6 +207,7 @@ public sealed class DiscordRpcClient : IDisposable
 
     private async Task<JsonElement?> SendCommandAsync(string cmd, object? args = null, CancellationToken ct = default)
     {
+        if (_cts.IsCancellationRequested) return null;
         string nonce = Guid.NewGuid().ToString("N");
         var tcs = new TaskCompletionSource<JsonElement>(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -267,7 +268,7 @@ public sealed class DiscordRpcClient : IDisposable
             await ReadExactBytesAsync(pipe, payload, ct).ConfigureAwait(false);
             string json = Encoding.UTF8.GetString(payload);
 
-            _ = Task.Run(() => HandleIncomingJson(opcode, json), CancellationToken.None);
+            _ = Task.Run(() => HandleIncomingJson(opcode, json), ct);
         }
     }
 
@@ -343,7 +344,7 @@ public sealed class DiscordRpcClient : IDisposable
             SelfChanged?.Invoke(Me);
         }
 
-        _ = Task.Run(AuthenticateAndInitAsync);
+        _ = Task.Run(AuthenticateAndInitAsync, _cts.Token);
     }
 
     private async Task AuthenticateAndInitAsync()
@@ -887,9 +888,7 @@ public sealed class DiscordRpcClient : IDisposable
     {
         if (_disposed) return;
         _disposed = true;
-        _cts.Cancel();
-        _cts.Dispose();
-        _sendLock.Dispose();
-        _pipe?.Dispose();
+        // Detached frame handlers can still finish using managed synchronization objects.
+        Stop();
     }
 }
