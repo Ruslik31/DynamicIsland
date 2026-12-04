@@ -924,7 +924,12 @@
                 </Grid>
 
                 <Grid x:Name="VoiceView" Width="64" Height="34" HorizontalAlignment="Center" VerticalAlignment="Top">
-                    <StackPanel x:Name="VoiceAvatars" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <StackPanel x:Name="VoiceAvatars" Orientation="Horizontal"/>
+                        <TextBlock x:Name="VoiceAfkLabel" Text="AFK" FontSize="10" FontWeight="SemiBold"
+                                   Foreground="{StaticResource Dim}" Width="23" Margin="4,0,0,0"
+                                   VerticalAlignment="Center" Visibility="Collapsed"/>
+                    </StackPanel>
                 </Grid>
 
                 <Grid x:Name="VoiceBigView" Width="360" Height="170" HorizontalAlignment="Center" VerticalAlignment="Top">
@@ -946,7 +951,7 @@
                     <StackPanel x:Name="VoiceMembers" Margin="14,66,14,0" VerticalAlignment="Top"/>
                     <local:Puddle HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,10">
                         <StackPanel Orientation="Horizontal">
-                            <Button Style="{StaticResource IconButton}" Width="48" Height="48" Click="VoiceMute_Click">
+                            <Button x:Name="VoiceMuteButton" Style="{StaticResource IconButton}" Width="48" Height="48" Click="VoiceMute_Click">
                                 <Grid Width="48" Height="48">
                                     <Ellipse x:Name="VoiceMuteDisc" Fill="#2EFFFFFF"/>
                                     <local:VoiceIcon x:Name="VoiceMuteIcon" Kind="Mic" Width="20" Height="20"

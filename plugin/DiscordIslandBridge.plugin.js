@@ -3,7 +3,7 @@
  * @author Ruslik31
  * @authorLink https://github.com/Ruslik31
  * @description Передаёт в Discord Island состояние голосового канала, кто говорит и уведомления о сообщениях. Работает только локально (127.0.0.1), токен аккаунта не используется.
- * @version 1.1.0
+ * @version 1.1.1
  * @source https://github.com/Ruslik31/DynamicIsland/blob/discord-island/plugin/DiscordIslandBridge.plugin.js
  * @website https://github.com/Ruslik31/DynamicIsland/releases/latest
  */
@@ -288,6 +288,8 @@ module.exports = class DiscordIslandBridge {
         const ch = channel && channel.getChannel(chId);
         const g = ch && ch.guild_id && guild ? guild.getGuild(ch.guild_id) : null;
         const guildId = (ch && ch.guild_id) || null;
+        const afkId = g?.afkChannelId ?? g?.afk_channel_id;
+        const isAfk = typeof afkId === "string" ? chId === afkId : null;
         const states = (voice && voice.getVoiceStatesForChannel && voice.getVoiceStatesForChannel(chId)) || {};
         const list = states instanceof Map ? Array.from(states.values()) : Object.values(states);
         const me = user && user.getCurrentUser();
@@ -313,7 +315,7 @@ module.exports = class DiscordIslandBridge {
             t: "voice",
             channel: {
                 id: chId, name: (ch && (ch.name || ch.rawRecipients && ch.rawRecipients.map((r) => r.username).join(", "))) || "",
-                guildId, guildName: g ? g.name : null, type: ch ? ch.type : -1,
+                guildId, guildName: g ? g.name : null, type: ch ? ch.type : -1, isAfk,
             },
             members, selfMute, selfDeaf,
         };

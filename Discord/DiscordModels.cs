@@ -2,7 +2,7 @@ namespace DynamicIsland.Discord;
 
 public sealed record DiscordUser(string Id, string Name, string? Avatar);
 
-public sealed record VoiceChannel(string Id, string Name, string? GuildId, string? GuildName, int Type);
+public sealed record VoiceChannel(string Id, string Name, string? GuildId, string? GuildName, int Type, bool? IsAfk = null);
 
 public sealed record VoiceMember(
     string Id, string Name, string? Avatar, bool Self,

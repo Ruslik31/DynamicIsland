@@ -13,7 +13,7 @@ public partial class MainWindow
 {
     // Аватарка почти во всю высоту пилюли (34); по 6 с краёв оставляют место значку на правом нижнем краю последней
     const double VoiceAvatarSize = 32, VoiceOverflowWidth = 26;
-    const double VoiceWidthPadding = 12;
+    const double VoiceWidthPadding = 12, VoiceAfkWidth = 27;
     const double VoiceRowHeight = 38, VoiceRowAvatar = 32, VoiceMoreHeight = 24;
     const double VoiceBigChrome = 132;
     const int VoiceBigRows = 6, VolumeStepPercent = 5;
@@ -200,7 +200,9 @@ public partial class MainWindow
         int extra = others.Length - shown.Length;
         VoiceMember[] strip = me is null ? shown : [.. shown, me];
 
-        string key = string.Join(',', strip.Select(member => member.Id + "|" + member.Avatar)) + "+" + extra;
+        bool isAfk = _discord.Voice.Channel?.IsAfk == true;
+        VoiceAfkLabel.SetVisible(isAfk);
+        string key = string.Join(',', strip.Select(member => member.Id + "|" + member.Avatar)) + "+" + extra + "/" + isAfk;
         if (key != _compactKey)
         {
             _compactKey = key;
@@ -217,7 +219,8 @@ public partial class MainWindow
             }
             if (me is not null) AddCompactAvatar(me);
 
-            double width = Math.Max(PillShapes[View.Voice].Width, VoiceWidthPadding + strip.Length * VoiceAvatarSize + (extra > 0 ? VoiceOverflowWidth : 0));
+            double width = Math.Max(PillShapes[View.Voice].Width, VoiceWidthPadding + strip.Length * VoiceAvatarSize
+                + (extra > 0 ? VoiceOverflowWidth : 0) + (isAfk ? VoiceAfkWidth : 0));
             if (width != _voiceWidth)
             {
                 _voiceWidth = width;
@@ -242,10 +245,13 @@ public partial class MainWindow
     }
 
     /// <summary>Свой микрофон и наушники берём у клиента: он меняется раньше, чем приходит состояние в канале.</summary>
-    AvatarStatus StatusOf(VoiceMember member)
+    AvatarStatus StatusOf(VoiceMember member) => StatusOf(member, _discord.Voice);
+
+    internal static AvatarStatus StatusOf(VoiceMember member, VoiceState voice)
     {
-        bool deaf = member.Self ? _discord.Voice.SelfDeaf : member.SelfDeaf || member.Deaf;
-        bool muted = member.Self ? _discord.Voice.SelfMute : member.SelfMute || member.Mute;
+        if (member.Mute) return AvatarStatus.ServerMuted;
+        bool deaf = member.Deaf || (member.Self ? voice.SelfDeaf : member.SelfDeaf);
+        bool muted = member.Self ? voice.SelfMute : member.SelfMute;
         return deaf ? AvatarStatus.Deafened : muted ? AvatarStatus.Muted : AvatarStatus.None;
     }
 
@@ -265,7 +271,9 @@ public partial class MainWindow
     {
         VoiceState voice = _discord.Voice;
         VoiceChannel? channel = voice.Channel;
-        VoiceChannelName.Text = channel?.Name is { Length: > 0 } name ? name : "Звонок";
+        string channelName = channel?.Name is { Length: > 0 } name ? name : "Звонок";
+        VoiceChannelName.Text = channel?.IsAfk == true && !channelName.Equals("AFK", StringComparison.OrdinalIgnoreCase)
+            ? channelName + " · AFK" : channelName;
         VoiceGuildName.Text = channel?.GuildName ?? "Личный звонок";
 
         VoiceMembers.Children.Clear();
@@ -291,10 +299,13 @@ public partial class MainWindow
             if (_view == View.VoiceBig) _morphing = true;
         }
 
-        SetDisc(_muteDisc, voice.SelfMute || voice.SelfDeaf);
+        bool serverMute = voice.Members.Any(member => member.Self && member.Mute);
+        bool micOff = voice.SelfMute || voice.SelfDeaf;
+        SetDisc(_muteDisc, serverMute || micOff);
         SetDisc(_deafenDisc, voice.SelfDeaf);
-        VoiceMuteIcon.Kind = voice.SelfMute || voice.SelfDeaf ? VoiceGlyph.MicOff : VoiceGlyph.Mic;
-        VoiceMuteIcon.Fill = voice.SelfMute || voice.SelfDeaf ? _red : Brushes.White;
+        VoiceMuteIcon.Kind = serverMute ? VoiceGlyph.MicLocked : micOff ? VoiceGlyph.MicOff : VoiceGlyph.Mic;
+        VoiceMuteIcon.Fill = serverMute ? _orange : micOff ? _red : Brushes.White;
+        VoiceMuteButton.ToolTip = serverMute ? "Микрофон отключён сервером" : "Переключить микрофон";
         VoiceDeafenIcon.Kind = voice.SelfDeaf ? VoiceGlyph.HeadsetOff : VoiceGlyph.Headset;
         VoiceDeafenIcon.Fill = voice.SelfDeaf ? _red : Brushes.White;
     }
@@ -344,6 +355,7 @@ public partial class MainWindow
         if (member.Stream) status.Children.Add(Chip("LIVE", _red));
         if (member.Video) status.Children.Add(StatusIcon(VoiceGlyph.Screen, _dim));
         if (state == AvatarStatus.Deafened) status.Children.Add(StatusIcon(VoiceGlyph.HeadsetOff, _red));
+        else if (state == AvatarStatus.ServerMuted) status.Children.Add(StatusIcon(VoiceGlyph.MicLocked, _orange));
         else if (state == AvatarStatus.Muted) status.Children.Add(StatusIcon(VoiceGlyph.MicOff, _red));
         row.Children.Add(status);
         return row;

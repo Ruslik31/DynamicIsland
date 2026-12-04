@@ -5,7 +5,7 @@ namespace DynamicIsland;
 
 public enum VoiceGlyph
 {
-    Mic, MicOff, Headset, HeadsetOff, Screen,
+    Mic, MicOff, Headset, HeadsetOff, Screen, MicLocked, Lock,
 }
 
 /// <summary>Микрофон, наушники и трансляция, нарисованные на сетке 24 × 24; «выключено» перечёркнуто чертой.</summary>
@@ -25,6 +25,8 @@ public sealed class VoiceIcon : FrameworkElement
     static readonly Geometry ScreenFrame = Frozen(new RectangleGeometry(new Rect(3, 4.5, 18, 12), 2.4, 2.4));
     static readonly Geometry ScreenStand = Frozen(Parse("M8.6,20 H15.4 M12,16.5 V20"));
     static readonly Geometry Slash = Frozen(Parse("M4.2,4.2 L19.8,19.8"));
+    static readonly Geometry LockShackle = Frozen(Parse("M7.5,10 V7.5 A4.5,4.5 0 0 1 16.5,7.5 V10"));
+    static readonly Geometry LockBody = Frozen(new RectangleGeometry(new Rect(4.5, 9.5, 15, 11), 2.5, 2.5));
 
     public static readonly DependencyProperty KindProperty = DependencyProperty.Register(
         nameof(Kind), typeof(VoiceGlyph), typeof(VoiceIcon),
@@ -58,6 +60,18 @@ public sealed class VoiceIcon : FrameworkElement
     /// <summary>Рисует значок в квадрате со стороной <paramref name="size"/>; мелким значкам нужна толще линия.</summary>
     internal static void Draw(DrawingContext dc, VoiceGlyph kind, Brush fill, double left, double top, double size, double stroke = Stroke)
     {
+        // A lock alone reads better than two symbols on the avatar's tiny badge.
+        if (kind == VoiceGlyph.MicLocked)
+        {
+            if (size >= TinyBelow)
+            {
+                Draw(dc, VoiceGlyph.MicOff, fill, left, top, size * 0.72, stroke);
+                Draw(dc, VoiceGlyph.Lock, fill, left + size * 0.53, top + size * 0.51, size * 0.47, 2.8);
+                return;
+            }
+            kind = VoiceGlyph.Lock;
+        }
+
         double scale = size / Grid;
         if (scale <= 0) return;
 
@@ -77,6 +91,11 @@ public sealed class VoiceIcon : FrameworkElement
             case VoiceGlyph.HeadsetOff:
                 dc.DrawGeometry(null, pen, HeadBand);
                 foreach (Geometry cup in Cups) dc.DrawGeometry(fill, null, cup);
+                break;
+            case VoiceGlyph.Lock:
+                dc.DrawGeometry(null, pen, LockShackle);
+                dc.DrawGeometry(fill, null, LockBody);
+                dc.DrawEllipse(Brushes.Black, null, new Point(12, 14.8), 1.65, 1.65);
                 break;
             case VoiceGlyph.Screen:
                 dc.DrawGeometry(null, pen, ScreenFrame);

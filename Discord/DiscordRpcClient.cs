@@ -30,6 +30,7 @@ public sealed class DiscordRpcClient : IDisposable
     private readonly Dictionary<string, TaskCompletionSource<JsonElement>> _pendingRequests = [];
     private readonly Dictionary<string, string> _guildNames = [];
     private readonly Dictionary<string, string> _guildIcons = [];
+    private readonly Dictionary<string, string?> _guildAfkChannels = [];
     private readonly Dictionary<string, VoiceMember> _channelMembers = [];
     private readonly HashSet<string> _speakingUsers = [];
 
@@ -646,6 +647,12 @@ public sealed class DiscordRpcClient : IDisposable
         {
             _guildIcons[guildId] = iconElem.GetString() ?? "";
         }
+        if (resp is { } afkResponse && afkResponse.TryGetProperty("data", out var afkData)
+            && afkData.TryGetProperty("afk_channel_id", out var afkChannel)
+            && afkChannel.ValueKind is JsonValueKind.String or JsonValueKind.Null)
+        {
+            _guildAfkChannels[guildId] = afkChannel.GetString();
+        }
     }
 
     /// <summary>URL иконки сервера (CDN Discord), если гильдия уже запрашивалась и иконка у неё есть.</summary>
@@ -804,7 +811,9 @@ public sealed class DiscordRpcClient : IDisposable
                 _currentChannelName ?? "",
                 _currentGuildId,
                 _currentGuildName,
-                _currentChannelType
+                _currentChannelType,
+                _currentGuildId is { } guildId && _guildAfkChannels.TryGetValue(guildId, out var afkId)
+                    ? _currentChannelId == afkId : null
             );
         }
 

@@ -295,12 +295,18 @@ sealed class DiscordService : IDisposable
 
     void OnBridgeVoice(VoiceState state)
     {
+        bool? previousAfk = MatchingBridgeAfk(_rpcVoice.Channel, _bridgeVoice.Channel);
         _bridgeVoice = state;
-        if (!_rpc.IsConnected || _rpcVoice.Channel is null)
+        if (!_rpc.IsConnected || _rpcVoice.Channel is null
+            || previousAfk != MatchingBridgeAfk(_rpcVoice.Channel, state.Channel))
         {
             ApplyEffectiveVoice();
         }
     }
+
+    internal static bool? MatchingBridgeAfk(VoiceChannel? selected, VoiceChannel? bridge)
+        => selected is not null && bridge is not null &&
+           selected.Id == bridge.Id && selected.GuildId == bridge.GuildId ? bridge.IsAfk : null;
 
     void ApplyEffectiveVoice()
     {
@@ -310,6 +316,10 @@ sealed class DiscordService : IDisposable
             : (_bridge.IsConnected && _bridgeVoice.Channel is not null)
                 ? _bridgeVoice
                 : (_rpc.IsConnected ? _rpcVoice : _bridgeVoice);
+
+        if (_bridge.IsConnected && target.Channel is { } channel &&
+            MatchingBridgeAfk(channel, _bridgeVoice.Channel) is { } isAfk)
+            target = target with { Channel = channel with { IsAfk = isAfk } };
 
         VoiceState was = Voice;
         bool sameChannel = was.Channel is { } oldChannel && target.Channel is { } newChannel && oldChannel.Id == newChannel.Id;

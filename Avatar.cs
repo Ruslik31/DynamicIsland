@@ -46,7 +46,7 @@ static class AvatarImages
 
 public enum AvatarStatus
 {
-    None, Muted, Deafened,
+    None, Muted, Deafened, ServerMuted,
 }
 
 /// <summary>Круглая аватарка с кольцом, которое вспыхивает, пока человек говорит, и значком выключенного звука.</summary>
@@ -58,6 +58,7 @@ public sealed class Avatar : FrameworkElement
     static readonly Color Speak = Color.FromRgb(0x30, 0xD1, 0x58);
     static readonly Brush RingBrush = Frozen(new SolidColorBrush(Speak));
     static readonly Brush WarningBrush = Frozen(new SolidColorBrush(Color.FromRgb(0xFF, 0x45, 0x3A)));
+    static readonly Brush ServerMuteBrush = Frozen(new SolidColorBrush(Color.FromRgb(0xFF, 0x9F, 0x0A)));
     const double LiveWidthShare = 0.5, LiveHeightShare = 0.235, LiveInsetX = 0.03, LiveInsetY = 0.07, LiveCut = 0.9, LiveRadius = 2, LiveTextShare = 0.78;
     static readonly Typeface LetterFace = new("Segoe UI Semibold");
     static readonly Typeface LiveFace = new(new FontFamily("Segoe UI"), FontStyles.Normal, FontWeights.Bold, FontStretches.Normal);
@@ -214,8 +215,13 @@ public sealed class Avatar : FrameworkElement
         dc.DrawEllipse(Brushes.Black, null, middle, badge / 2 + BadgeCut, badge / 2 + BadgeCut);
 
         double glyph = Math.Round(badge * GlyphShare / 2) * 2;
-        VoiceGlyph kind = Status == AvatarStatus.Deafened ? VoiceGlyph.HeadsetOff : VoiceGlyph.MicOff;
-        VoiceIcon.Draw(dc, kind, WarningBrush, middle.X - glyph / 2, middle.Y - glyph / 2, glyph, BadgeStroke);
+        VoiceGlyph kind = Status switch
+        {
+            AvatarStatus.ServerMuted => VoiceGlyph.MicLocked,
+            AvatarStatus.Deafened => VoiceGlyph.HeadsetOff,
+            _ => VoiceGlyph.MicOff,
+        };
+        VoiceIcon.Draw(dc, kind, Status == AvatarStatus.ServerMuted ? ServerMuteBrush : WarningBrush, middle.X - glyph / 2, middle.Y - glyph / 2, glyph, BadgeStroke);
     }
 
     void DrawLetter(DrawingContext dc, Point centre, double radius)
