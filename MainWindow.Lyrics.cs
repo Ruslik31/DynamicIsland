@@ -186,7 +186,7 @@ public partial class MainWindow
 
         next.Offset.X = overflow > 0 ? LyricFadeEdge : (box - width) / 2;
         next.Offset.BeginAnimation(TranslateTransform.XProperty, overflow > 0 ? CreateLyricScroll(overflow, seconds) : null);
-        next.Enter();
+        next.Enter(snap);
         StirLyrics();
     }
 

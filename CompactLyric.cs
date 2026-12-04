@@ -145,12 +145,14 @@ public sealed class CompactLyric : FrameworkElement
         return moving;
     }
 
-    internal void Enter()
+    internal void Enter(bool snap = false)
     {
         BeginAnimation(OpacityProperty, null);
         Offset.BeginAnimation(TranslateTransform.YProperty, null);
+        Offset.Y = 0;
         Effect = null;
         Opacity = 1;
+        if (snap) return;
 
         switch (_change)
         {

@@ -436,7 +436,9 @@ public partial class MainWindow
 
         Rect origin = _bottomMusicRect;
         SelectPanel(Panel.Player);
-        UpdateView();
+        _openingFromBottomMusic = !origin.IsEmpty;
+        try { UpdateView(); }
+        finally { _openingFromBottomMusic = false; }
         BeginGrowFromBottomMusic(origin);
         _collapseTimeout.Start(LongCollapseDelay);
     }

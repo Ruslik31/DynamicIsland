@@ -51,7 +51,7 @@ public partial class MainWindow
     double _clipRadius, _baseLeft;
     bool _morphing, _growing;
     readonly Spring _islandShiftY = new(0, 300, 30);
-    bool _returningToBottomMusic;
+    bool _returningToBottomMusic, _openingFromBottomMusic, _fadingInBottomPlayer;
     double _musicReturnWidth = CompactMediaWidth;
     double _growBubbleX;
     Rect _pillRect = Rect.Empty, _bubbleRect = Rect.Empty, _growFrom = Rect.Empty;
@@ -320,6 +320,13 @@ public partial class MainWindow
 
         FitMediaViews(w, h);
         if (_morphing) FitViews(w, h);
+        if (_fadingInBottomPlayer || _returningToBottomMusic)
+        {
+            double progress = Math.Clamp((h - 68) / 80, 0, 1);
+            double opacity = progress * progress * (3 - 2 * progress);
+            MediaBigView.Opacity = Shared.Opacity = opacity;
+            MediaBigView.IsHitTestVisible = Shared.IsHitTestVisible = opacity > 0.9 && !_returningToBottomMusic;
+        }
         ApplyMotionBlur();
         ApplyShelfScroll();
         ApplyLookScroll();
@@ -664,6 +671,8 @@ public partial class MainWindow
         }
 
         _musicReturnWidth = Math.Clamp(origin.Width, CompactMediaWidth, MaxCompactMediaWidth);
+        _fadingInBottomPlayer = true;
+        SetPlayerLayer(Shared, true, 0);
         Seed(_width, origin.Width);
         Seed(_height, Math.Max(origin.Height, MinPillSize));
         Seed(_radius, origin.Height / 2);
@@ -681,6 +690,9 @@ public partial class MainWindow
 
     void BeginReturnToBottomMusic()
     {
+        _fadingInBottomPlayer = false;
+        SetPlayerLayer(MediaBigView, true, MediaBigView.Opacity);
+        SetPlayerLayer(Shared, true, Shared.Opacity);
         _returningToBottomMusic = true;
         _morphing = true;
         _width.Tune(330, 30);
@@ -706,13 +718,36 @@ public partial class MainWindow
         _height.Snap(shape.Height);
         _radius.Snap(shape.Radius);
         if (HasBottomMusicDestination(target))
+        {
+            SetPlayerLayer(MediaBigView, false, 0);
+            SetPlayerLayer(Shared, false, 0);
             _normalTransition.Snap(1);
+        }
         MorphTo(target);
         UpdateView();
     }
 
+    static void SetPlayerLayer(FrameworkElement layer, bool visible, double opacity)
+    {
+        layer.BeginAnimation(OpacityProperty, null);
+        layer.Effect = null;
+        FadeScaleOf(layer).AnimateScale(null);
+        FadeScaleOf(layer).ScaleX = FadeScaleOf(layer).ScaleY = 1;
+        OffsetOf(layer).BeginAnimation(TranslateTransform.XProperty, null);
+        layer.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+        layer.Opacity = opacity;
+        layer.IsHitTestVisible = visible && opacity > 0.9;
+    }
+
     void EndGrowFromBubble()
     {
+        if (_fadingInBottomPlayer)
+        {
+            _fadingInBottomPlayer = false;
+            if (_view == View.MediaBig)
+                MediaBigView.IsHitTestVisible = Shared.IsHitTestVisible = true;
+            MediaBigView.Opacity = Shared.Opacity = 1;
+        }
         _islandShiftY.Snap(0);
         if (!_growing)
         {

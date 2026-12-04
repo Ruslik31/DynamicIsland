@@ -506,6 +506,7 @@ public partial class MainWindow : Window
             if (target == _view)
             {
                 _islandShiftY.Target = 0;
+                _fadingInBottomPlayer = true;
                 UpdateTargets();
             }
         }
@@ -554,7 +555,13 @@ public partial class MainWindow : Window
         foreach (Spring spring in _spotSprings) spring.Tune(_height.Stiffness, _height.Damping);
 
         _morphing = true;
-        SwitchView(_views[target], MenuDirection(previous, target));
+        if (_openingFromBottomMusic && target == View.MediaBig)
+        {
+            foreach (FrameworkElement view in _views.Values)
+                if (view != MediaBigView && view.IsVisible) SetPlayerLayer(view, false, 0);
+            SetPlayerLayer(MediaBigView, true, 0);
+        }
+        else SwitchView(_views[target], MenuDirection(previous, target));
         SwitchBackdrop(target);
         if (target == View.Place) BeginTyping();
         else if (previous == View.Place) EndTyping();
