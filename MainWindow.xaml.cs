@@ -495,6 +495,20 @@ public partial class MainWindow : Window
     void UpdateView()
     {
         View target = TargetView();
+        if (_view == View.MediaBig && HasBottomMusicDestination(target))
+        {
+            if (!_returningToBottomMusic) BeginReturnToBottomMusic();
+            return;
+        }
+        if (_returningToBottomMusic)
+        {
+            _returningToBottomMusic = false;
+            if (target == _view)
+            {
+                _islandShiftY.Target = 0;
+                UpdateTargets();
+            }
+        }
         bool changed = target != _view;
         if (changed) MorphTo(target);
 

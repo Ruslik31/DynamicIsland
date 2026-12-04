@@ -50,7 +50,9 @@ public partial class MainWindow
     double _bottomClipWidth, _sideClipWidth;
     double _clipRadius, _baseLeft;
     bool _morphing, _growing;
-    readonly Spring _islandShiftY = new(0, 300, 24);
+    readonly Spring _islandShiftY = new(0, 300, 30);
+    bool _returningToBottomMusic;
+    double _musicReturnWidth = CompactMediaWidth;
     double _growBubbleX;
     Rect _pillRect = Rect.Empty, _bubbleRect = Rect.Empty, _growFrom = Rect.Empty;
     (int L, int T, int R, int B, int Rad)[] _region = [];
@@ -69,6 +71,12 @@ public partial class MainWindow
         _width.Target = shape.Width + pull * PullWidening;
         _height.Target = shape.Height + pull;
         _radius.Target = shape.Radius + pull * PullRounding;
+        if (_returningToBottomMusic)
+        {
+            _width.Target = _musicReturnWidth;
+            _height.Target = 34;
+            _radius.Target = 17;
+        }
         if (MediaSpots.TryGetValue(_view, out MediaSpot spot))
         {
             _coverTop.Target = spot.CoverTop + pull / 2;
@@ -272,12 +280,19 @@ public partial class MainWindow
     {
         bool moving = false;
         foreach (Spring spring in _springs) moving |= spring.Advance(dt);
-        ApplyShape();
+        if (_returningToBottomMusic && SpringAtRest(_width) && SpringAtRest(_height) &&
+            SpringAtRest(_radius) && SpringAtRest(_islandShift) && SpringAtRest(_islandShiftY))
+        {
+            FinishReturnToBottomMusic();
+            ApplyShape();
+            return true;
+        }
         if (!moving)
         {
             EndMorph();
             EndGrowFromBubble();
         }
+        ApplyShape();
         return moving || IsLyricSettling;
     }
 
@@ -431,7 +446,11 @@ public partial class MainWindow
         if (!_glass.IsOn || Body.TransformToAncestor(this) is not Transform place) return;
         Matrix toPixels = place.Value;
         toPixels.Scale(dpi, dpi);
-        _glass.Cut(Body.InnerGeometry, Body.BevelRingGeometry, Body.PillInside, Body.BubbleInside, Body.ExtraInside, toPixels);
+        // While the lower pill is moving, use compositor-rounded clips instead of
+        // flattening two separate vector paths and rebuilding their D2D outlines each frame.
+        bool movingPills = _morphing && Body.BubbleInside.Box.IsEmpty &&
+            (!_bottomMusicRect.IsEmpty || Math.Abs(_islandShiftY.Value) > BarelyVisible || _returningToBottomMusic);
+        _glass.Cut(Body.InnerGeometry, Body.BevelRingGeometry, Body.PillInside, Body.BubbleInside, Body.ExtraInside, toPixels, movingPills);
     }
 
     void SyncGlass(bool animate)
@@ -461,7 +480,7 @@ public partial class MainWindow
     {
         double speed = Math.Sqrt(_width.Velocity * _width.Velocity + _height.Velocity * _height.Velocity);
         // Avoid an off-screen blur pass while the lower music pill is also being animated.
-        bool twoPills = !_bottomMusicRect.IsEmpty || _normalTransition.Target > 0 || _islandShiftY.Value > 0;
+        bool twoPills = !_bottomMusicRect.IsEmpty || _normalTransition.Target > 0 || _islandShiftY.Value > 0 || _returningToBottomMusic;
         double smear = _morphing && _grab == Grab.None && !twoPills ? Math.Min(speed / MotionBlurSpeed, MaxMotionBlur) : 0;
         _motionBlur.Radius = smear;
         Host.Effect = smear > MinMotionBlur ? _motionBlur : null;
@@ -644,12 +663,52 @@ public partial class MainWindow
             spring.Target = target;
         }
 
+        _musicReturnWidth = Math.Clamp(origin.Width, CompactMediaWidth, MaxCompactMediaWidth);
         Seed(_width, origin.Width);
         Seed(_height, Math.Max(origin.Height, MinPillSize));
         Seed(_radius, origin.Height / 2);
         Seed(_islandShift, (origin.Left + origin.Width / 2 - HostWidth / 2) * scale);
         Seed(_islandShiftY, origin.Top * scale);
         StartShapeLoop();
+    }
+
+    bool HasBottomMusicDestination(View target) =>
+        target == View.Voice && ShowsVoice && IsMediaActive &&
+        Settings.DiscordMusicBubble && Settings.DiscordMusicState == DiscordMusicState.Normal;
+
+    static bool SpringAtRest(Spring spring) =>
+        Math.Abs(spring.Value - spring.Target) < 0.02 && Math.Abs(spring.Velocity) < 0.1;
+
+    void BeginReturnToBottomMusic()
+    {
+        _returningToBottomMusic = true;
+        _morphing = true;
+        _width.Tune(330, 30);
+        _height.Tune(400, 33);
+        _radius.Tune(300, 30);
+        _islandShift.Target = 0;
+        _islandShiftY.Target = ShapeOf(View.Voice).Height + BubbleGap;
+        UpdateTargets();
+    }
+
+    void FinishReturnToBottomMusic()
+    {
+        _returningToBottomMusic = false;
+        View target = TargetView();
+        if (target == _view)
+        {
+            EndGrowFromBubble();
+            UpdateTargets();
+            return;
+        }
+        PillShape shape = ShapeOf(target);
+        _width.Snap(shape.Width);
+        _height.Snap(shape.Height);
+        _radius.Snap(shape.Radius);
+        if (HasBottomMusicDestination(target))
+            _normalTransition.Snap(1);
+        MorphTo(target);
+        UpdateView();
     }
 
     void EndGrowFromBubble()

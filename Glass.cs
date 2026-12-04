@@ -286,8 +286,18 @@ sealed class Glass
         if (_hwnd != IntPtr.Zero) Native.PlaceBehind(_hwnd, new WindowInteropHelper(_over).Handle);
     }
 
-    public void Cut(Geometry? shape, Geometry? bevelRing, (Rect Box, double Radius) pill, (Rect Box, double Radius) bubble, (Rect Box, double Radius) extra, Matrix toPixels)
+    public void Cut(Geometry? shape, Geometry? bevelRing, (Rect Box, double Radius) pill, (Rect Box, double Radius) bubble, (Rect Box, double Radius) extra, Matrix toPixels, bool movingPills = false)
     {
+        if (movingPills)
+        {
+            if (_shapeVisual != null) _shapeVisual.IsVisible = false;
+            if (_bevelVisual != null) _bevelVisual.IsVisible = false;
+            _pill?.Fit(pill, toPixels);
+            _bubble?.Fit(bubble, toPixels);
+            _extra?.Fit(extra, toPixels);
+            return;
+        }
+
         if (_pathSupported && _shapeVisual != null && _shapeOutline != null)
         {
             if (TryCutPath(shape, bevelRing, pill.Box, toPixels))
