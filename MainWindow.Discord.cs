@@ -305,7 +305,7 @@ public partial class MainWindow
         }
 
         bool serverMute = voice.Members.Any(member => member.Self && member.Mute);
-        bool channelAfk = channel?.IsAfk == true;
+        bool channelAfk = IsAfkChannel(channel);
         bool micOff = voice.SelfMute || voice.SelfDeaf;
         SetDisc(_muteDisc, serverMute || micOff);
         SetDisc(_deafenDisc, voice.SelfDeaf);
