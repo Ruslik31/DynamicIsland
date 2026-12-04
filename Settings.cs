@@ -84,6 +84,8 @@ static class Settings
     static bool _discordMusicBubble = ReadSwitch(nameof(DiscordMusicBubble)), _discordMusicMini = ReadSwitch(nameof(DiscordMusicMini), false);
     static int _discordMusicState = Math.Clamp(Read(nameof(DiscordMusicState), (int)DiscordMusicState.Normal), 0, 2);
     static bool _music = ReadSwitch(nameof(Music));
+    static readonly HashSet<string> ManualAfkChannels = new(
+        Read(nameof(ManualAfkChannels), Array.Empty<string>()), StringComparer.Ordinal);
     static bool _discordVoice = ReadSwitch(nameof(DiscordVoice)), _discordSpeaking = ReadSwitch(nameof(DiscordSpeaking));
     static bool _discordMoves = ReadSwitch(nameof(DiscordMoves), true), _discordInGames = ReadSwitch(nameof(DiscordInGames));
     static bool _discordDm = ReadSwitch(nameof(DiscordDm)), _discordMention = ReadSwitch(nameof(DiscordMention));
@@ -173,6 +175,14 @@ static class Settings
     {
         get => _discordVoice;
         set => Write(nameof(DiscordVoice), _discordVoice = value);
+    }
+
+    public static bool IsManuallyMarkedAfk(string channelId) => ManualAfkChannels.Contains(channelId);
+
+    public static void SetManuallyMarkedAfk(string channelId, bool marked)
+    {
+        bool changed = marked ? ManualAfkChannels.Add(channelId) : ManualAfkChannels.Remove(channelId);
+        if (changed) Write(nameof(ManualAfkChannels), ManualAfkChannels.ToArray(), RegistryValueKind.MultiString);
     }
 
     public static bool DiscordSpeaking

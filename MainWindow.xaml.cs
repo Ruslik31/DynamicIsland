@@ -60,7 +60,7 @@ public partial class MainWindow : Window
         [View.VoiceBig] = new(360, 170, 38),
         [View.Message] = new(340, 72, 31),
         [View.Discord] = new(300, 340, 34),
-        [View.DiscordVoice] = new(340, 296, 34),
+        [View.DiscordVoice] = new(340, 338, 34),
         [View.DiscordMessages] = new(340, 298, 34),
     };
 

@@ -75,6 +75,9 @@ public sealed class Avatar : FrameworkElement
     public static readonly DependencyProperty StatusProperty = DependencyProperty.Register(
         nameof(Status), typeof(AvatarStatus), typeof(Avatar), new FrameworkPropertyMetadata(AvatarStatus.None, FrameworkPropertyMetadataOptions.AffectsRender));
 
+    public static readonly DependencyProperty AfkBadgeProperty = DependencyProperty.Register(
+        nameof(AfkBadge), typeof(bool), typeof(Avatar), new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsRender));
+
     public static readonly DependencyProperty LiveProperty = DependencyProperty.Register(
         nameof(Live), typeof(bool), typeof(Avatar), new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsRender));
 
@@ -112,6 +115,12 @@ public sealed class Avatar : FrameworkElement
     }
 
     /// <summary>Значок на нижнем правом краю, как в Discord: микрофон или наушники выключены.</summary>
+    public bool AfkBadge
+    {
+        get => (bool)GetValue(AfkBadgeProperty);
+        set => SetValue(AfkBadgeProperty, value);
+    }
+
     public AvatarStatus Status
     {
         get => (AvatarStatus)GetValue(StatusProperty);
@@ -192,6 +201,7 @@ public sealed class Avatar : FrameworkElement
         }
         if (Status != AvatarStatus.None) DrawBadge(dc, centre, radius, size);
         if (Live) DrawLive(dc, centre, size);
+        if (AfkBadge && Status != AvatarStatus.ServerMuted) DrawAfkBadge(dc, centre, size);
     }
 
     /// <summary>Красная плашка с белым LIVE; чёрная кайма вырезает её из аватарки, как и значок звука.</summary>
@@ -211,7 +221,8 @@ public sealed class Avatar : FrameworkElement
     void DrawBadge(DrawingContext dc, Point centre, double radius, double size)
     {
         double badge = Math.Round(size * BadgeShare / 2) * 2;
-        var middle = new Point(Math.Round(centre.X + radius * BadgeOffset), Math.Round(centre.Y + radius * BadgeOffset));
+        double y = Status == AvatarStatus.ServerMuted ? -radius * BadgeOffset : radius * BadgeOffset;
+        var middle = new Point(Math.Round(centre.X + radius * BadgeOffset), Math.Round(centre.Y + y));
         dc.DrawEllipse(Brushes.Black, null, middle, badge / 2 + BadgeCut, badge / 2 + BadgeCut);
 
         double glyph = Math.Round(badge * GlyphShare / 2) * 2;
@@ -222,6 +233,17 @@ public sealed class Avatar : FrameworkElement
             _ => VoiceGlyph.MicOff,
         };
         VoiceIcon.Draw(dc, kind, Status == AvatarStatus.ServerMuted ? ServerMuteBrush : WarningBrush, middle.X - glyph / 2, middle.Y - glyph / 2, glyph, BadgeStroke);
+    }
+
+    void DrawAfkBadge(DrawingContext dc, Point centre, double size)
+    {
+        double height = Math.Max(7, size * 0.26);
+        var text = new FormattedText("AFK", CultureInfo.InvariantCulture, FlowDirection.LeftToRight, LetterFace,
+            height * 0.79, Brushes.White, VisualTreeHelper.GetDpi(this).PixelsPerDip);
+        double width = text.Width + 4;
+        var badge = new Rect(centre.X + size / 2 - width - 2, centre.Y - size / 2 + 2, width, height);
+        dc.DrawRoundedRectangle(Brushes.Black, null, badge, 2.5, 2.5);
+        dc.DrawText(text, new Point(badge.Left + 2, badge.Top + (height - text.Height) / 2));
     }
 
     void DrawLetter(DrawingContext dc, Point centre, double radius)

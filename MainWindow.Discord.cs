@@ -13,7 +13,7 @@ public partial class MainWindow
 {
     // Аватарка почти во всю высоту пилюли (34); по 6 с краёв оставляют место значку на правом нижнем краю последней
     const double VoiceAvatarSize = 32, VoiceOverflowWidth = 26;
-    const double VoiceWidthPadding = 12, VoiceAfkWidth = 27;
+    const double VoiceWidthPadding = 12;
     const double VoiceRowHeight = 38, VoiceRowAvatar = 32, VoiceMoreHeight = 24;
     const double VoiceBigChrome = 132;
     const int VoiceBigRows = 6, VolumeStepPercent = 5;
@@ -200,9 +200,8 @@ public partial class MainWindow
         int extra = others.Length - shown.Length;
         VoiceMember[] strip = me is null ? shown : [.. shown, me];
 
-        bool isAfk = _discord.Voice.Channel?.IsAfk == true;
-        VoiceAfkLabel.SetVisible(isAfk);
-        string key = string.Join(',', strip.Select(member => member.Id + "|" + member.Avatar)) + "+" + extra + "/" + isAfk;
+        bool isAfk = IsAfkChannel(_discord.Voice.Channel);
+        string key = string.Join(',', strip.Select(member => member.Id + "|" + member.Avatar)) + "+" + extra;
         if (key != _compactKey)
         {
             _compactKey = key;
@@ -220,7 +219,7 @@ public partial class MainWindow
             if (me is not null) AddCompactAvatar(me);
 
             double width = Math.Max(PillShapes[View.Voice].Width, VoiceWidthPadding + strip.Length * VoiceAvatarSize
-                + (extra > 0 ? VoiceOverflowWidth : 0) + (isAfk ? VoiceAfkWidth : 0));
+                + (extra > 0 ? VoiceOverflowWidth : 0));
             if (width != _voiceWidth)
             {
                 _voiceWidth = width;
@@ -233,6 +232,7 @@ public partial class MainWindow
             if (!_compactAvatars.TryGetValue(member.Id, out Avatar? avatar)) continue;
             avatar.Speaking = Settings.DiscordSpeaking && _discord.IsSpeaking(member.Id);
             avatar.Status = StatusOf(member);
+            avatar.AfkBadge = member.Self && isAfk;
             avatar.Live = member.Stream;
         }
     }
@@ -272,7 +272,7 @@ public partial class MainWindow
         VoiceState voice = _discord.Voice;
         VoiceChannel? channel = voice.Channel;
         string channelName = channel?.Name is { Length: > 0 } name ? name : "Звонок";
-        VoiceChannelName.Text = channel?.IsAfk == true && !channelName.Equals("AFK", StringComparison.OrdinalIgnoreCase)
+        VoiceChannelName.Text = IsAfkChannel(channel) && !channelName.Equals("AFK", StringComparison.OrdinalIgnoreCase)
             ? channelName + " · AFK" : channelName;
         VoiceGuildName.Text = channel?.GuildName ?? "Личный звонок";
 
@@ -300,14 +300,39 @@ public partial class MainWindow
         }
 
         bool serverMute = voice.Members.Any(member => member.Self && member.Mute);
+        bool channelAfk = channel?.IsAfk == true;
         bool micOff = voice.SelfMute || voice.SelfDeaf;
         SetDisc(_muteDisc, serverMute || micOff);
         SetDisc(_deafenDisc, voice.SelfDeaf);
-        VoiceMuteIcon.Kind = serverMute ? VoiceGlyph.MicLocked : micOff ? VoiceGlyph.MicOff : VoiceGlyph.Mic;
-        VoiceMuteIcon.Fill = serverMute ? _orange : micOff ? _red : Brushes.White;
-        VoiceMuteButton.ToolTip = serverMute ? "Микрофон отключён сервером" : "Переключить микрофон";
+        VoiceMuteIcon.Kind = serverMute ? VoiceGlyph.MicLocked : (micOff || channelAfk) ? VoiceGlyph.MicOff : VoiceGlyph.Mic;
+        VoiceMuteIcon.Fill = serverMute ? _orange : micOff ? _red : channelAfk ? _dim : Brushes.White;
+        VoiceMuteButton.ToolTip = serverMute ? "Микрофон отключён сервером" : channelAfk ? "Канал бездействия (AFK)" : "Переключить микрофон";
+        SyncAfkMarkButton(channel);
         VoiceDeafenIcon.Kind = voice.SelfDeaf ? VoiceGlyph.HeadsetOff : VoiceGlyph.Headset;
         VoiceDeafenIcon.Fill = voice.SelfDeaf ? _red : Brushes.White;
+    }
+
+    internal static bool IsAfkChannel(VoiceChannel? channel) => channel is not null &&
+        (channel.IsAfk == true || (channel.GuildId is not null && Settings.IsManuallyMarkedAfk(channel.Id)));
+
+    void SyncAfkMarkButton(VoiceChannel? channel)
+    {
+        bool canMark = channel is { GuildId: not null };
+        bool marked = canMark && Settings.IsManuallyMarkedAfk(channel!.Id);
+        DiscordAfkMarkButton.IsEnabled = canMark && (channel!.IsAfk != true || marked);
+        DiscordAfkMarkLabel.Text = marked ? "Убрать ручную метку AFK"
+            : !canMark ? "Сначала зайди в канал сервера"
+            : channel!.IsAfk == true ? "AFK назначен сервером"
+            : "Отметить этот канал как AFK";
+    }
+
+    void DiscordAfkMark_Click(object sender, RoutedEventArgs e)
+    {
+        if (_discord.Voice.Channel is not { GuildId: not null } channel) return;
+        bool marked = Settings.IsManuallyMarkedAfk(channel.Id);
+        if (channel.IsAfk == true && !marked) return;
+        Settings.SetManuallyMarkedAfk(channel.Id, !marked);
+        OnDiscordVoice();
     }
 
     static void SetDisc(SolidColorBrush disc, bool active)
@@ -503,7 +528,11 @@ public partial class MainWindow
 
     void DiscordBack_Click(object sender, RoutedEventArgs e) => ShowPanel(Panel.Menu);
 
-    void DiscordVoiceRow_Click(object sender, RoutedEventArgs e) => ShowPanel(Panel.DiscordVoice);
+    void DiscordVoiceRow_Click(object sender, RoutedEventArgs e)
+    {
+        SyncAfkMarkButton(_discord.Voice.Channel);
+        ShowPanel(Panel.DiscordVoice);
+    }
 
     void DiscordVoiceBack_Click(object sender, RoutedEventArgs e) => ShowPanel(Panel.Discord);
 

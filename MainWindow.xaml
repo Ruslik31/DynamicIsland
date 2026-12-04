@@ -924,12 +924,7 @@
                 </Grid>
 
                 <Grid x:Name="VoiceView" Width="64" Height="34" HorizontalAlignment="Center" VerticalAlignment="Top">
-                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
-                        <StackPanel x:Name="VoiceAvatars" Orientation="Horizontal"/>
-                        <TextBlock x:Name="VoiceAfkLabel" Text="AFK" FontSize="10" FontWeight="SemiBold"
-                                   Foreground="{StaticResource Dim}" Width="23" Margin="4,0,0,0"
-                                   VerticalAlignment="Center" Visibility="Collapsed"/>
-                    </StackPanel>
+                    <StackPanel x:Name="VoiceAvatars" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                 </Grid>
 
                 <Grid x:Name="VoiceBigView" Width="360" Height="170" HorizontalAlignment="Center" VerticalAlignment="Top">
@@ -1043,7 +1038,7 @@
                     </local:RowList>
                 </Grid>
 
-                <Grid x:Name="DiscordVoicePage" Width="340" Height="296" HorizontalAlignment="Center" VerticalAlignment="Top">
+                <Grid x:Name="DiscordVoicePage" Width="340" Height="338" HorizontalAlignment="Center" VerticalAlignment="Top">
                     <local:RowList Margin="10,8,10,0">
                         <Button Style="{StaticResource BackButton}" Content="ЗВОНОК" Click="DiscordVoiceBack_Click"/>
                         <Button Style="{StaticResource RowButton}" Click="DiscordVoice_Click">
@@ -1080,6 +1075,13 @@
                                 <local:Icon Style="{StaticResource RowIcon}" Kind="Note"/>
                                 <TextBlock Style="{StaticResource RowLabel}" Text="Музыка пузырём"/>
                                 <local:Toggle x:Name="DiscordMusicBubbleSwitch" Style="{StaticResource RowSwitch}"/>
+                            </Grid>
+                        </Button>
+                        <Button x:Name="DiscordAfkMarkButton" Style="{StaticResource RowButton}" Click="DiscordAfkMark_Click">
+                            <Grid>
+                                <TextBlock Text="AFK" FontSize="9" FontWeight="SemiBold" Foreground="{StaticResource Dim}"
+                                           HorizontalAlignment="Left" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="DiscordAfkMarkLabel" Style="{StaticResource RowLabel}" Text="Отметить этот канал как AFK"/>
                             </Grid>
                         </Button>
                         <Button Style="{StaticResource RowButton}" Click="DiscordAvatars_Click">
