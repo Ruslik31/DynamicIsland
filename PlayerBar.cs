@@ -29,7 +29,11 @@ sealed class PlayerBar
     public static bool Supports(string appId) =>
         appId.Contains(ClientMark, StringComparison.OrdinalIgnoreCase) || SourceApp.Name(appId).Contains(ClientMark, StringComparison.OrdinalIgnoreCase);
 
-    public void ResetRetry()
+    int _resetRetry;
+
+    public void ResetRetry() => Interlocked.Exchange(ref _resetRetry, 1);
+
+    void ClearRetry()
     {
         _retryAt = default;
         _retryDelay = FirstRetry;
@@ -37,11 +41,12 @@ sealed class PlayerBar
 
     public Reading? Read(string appId)
     {
+        if (Interlocked.Exchange(ref _resetRetry, 0) != 0) ClearRetry();
         if (appId != _app)
         {
             _app = appId;
             _text = null;
-            ResetRetry();
+            ClearRetry();
         }
 
         try
@@ -114,14 +119,17 @@ sealed class PlayerBar
 
     static PropertyCondition ByClass(string name) => new(AutomationElement.ClassNameProperty, name);
 
-    static TimeSpan? ParseTime(string label)
+    internal static TimeSpan? ParseTime(string label)
     {
-        int seconds = 0;
-        foreach (string part in label.Split(':'))
+        long seconds = 0;
+        var parts = label.Split(':');
+        if (parts.Length > 3) return null;
+        for (int i = 0; i < parts.Length; i++)
         {
-            if (!int.TryParse(part, out int n) || n < 0) return null;
+            if (!int.TryParse(parts[i], out int n) || n < 0 || (i > 0 && n >= 60)) return null;
             seconds = seconds * 60 + n;
         }
-        return TimeSpan.FromSeconds(seconds);
+        return seconds <= TimeSpan.MaxValue.Ticks / TimeSpan.TicksPerSecond
+            ? TimeSpan.FromTicks(seconds * TimeSpan.TicksPerSecond) : null;
     }
 }

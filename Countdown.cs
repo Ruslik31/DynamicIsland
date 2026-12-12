@@ -1,9 +1,10 @@
 namespace DynamicIsland;
 
-sealed class Countdown
+sealed class Countdown(TimeProvider? time = null)
 {
     TimeSpan _remaining;
-    DateTime _resumedAt;
+    readonly TimeProvider _clock = time ?? TimeProvider.System;
+    long _resumedAt;
 
     public TimeSpan Total { get; private set; }
 
@@ -15,7 +16,7 @@ sealed class Countdown
     {
         get
         {
-            TimeSpan left = IsRunning ? _remaining - (DateTime.UtcNow - _resumedAt) : _remaining;
+            TimeSpan left = IsRunning ? _remaining - _clock.GetElapsedTime(_resumedAt) : _remaining;
             return left > TimeSpan.Zero ? left : TimeSpan.Zero;
         }
     }
@@ -24,8 +25,9 @@ sealed class Countdown
 
     public void Start(TimeSpan total)
     {
+        if (total <= TimeSpan.Zero) { Stop(); return; }
         Total = _remaining = total;
-        _resumedAt = DateTime.UtcNow;
+        _resumedAt = _clock.GetTimestamp();
         IsActive = IsRunning = true;
     }
 
@@ -33,7 +35,7 @@ sealed class Countdown
     {
         if (!IsActive) return;
         if (IsRunning) _remaining = Remaining;
-        else _resumedAt = DateTime.UtcNow;
+        else _resumedAt = _clock.GetTimestamp();
         IsRunning = !IsRunning;
     }
 

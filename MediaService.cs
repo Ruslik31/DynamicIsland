@@ -10,7 +10,7 @@ using Status = Windows.Media.Control.GlobalSystemMediaTransportControlsSessionPl
 
 namespace DynamicIsland;
 
-sealed class MediaService
+sealed class MediaService : IDisposable
 {
     const string Untitled = "Без названия";
     const string BarSeparator = " – ";
@@ -20,11 +20,14 @@ sealed class MediaService
     const int BarMissesToForget = 3;
 
     readonly Dispatcher _ui;
-    readonly PlayerBar _bar = new();
+    PlayerBar _bar = new();
+    readonly SemaphoreSlim _barAccess = new(1, 1);
     Manager? _manager;
     Session? _session;
     Session? _pinned;
-    int _refreshVersion;
+    readonly CancellationTokenSource _stop = new();
+    int _refreshVersion, _seekVersion;
+    bool _disposed, _readingBar;
 
     string _title = "", _artist = "";
     TimeSpan _position, _duration;
@@ -94,16 +97,46 @@ sealed class MediaService
 
     public async Task StartAsync()
     {
-        _manager = await Manager.RequestAsync();
-        _manager.CurrentSessionChanged += (_, _) => _ui.InvokeAsync(() =>
-        {
-            UnpinIfAnotherPlays();
-            AttachSession();
-        });
-        _manager.SessionsChanged += (_, _) => _ui.InvokeAsync(AttachSession);
+        var manager = await Manager.RequestAsync();
+        if (_disposed || _manager != null) return;
+        _manager = manager;
+        manager.CurrentSessionChanged += CurrentChanged;
+        manager.SessionsChanged += SessionsChanged;
         AttachSession();
-        WatchBar();
-        WatchPlayback();
+        _ = PollAsync(_stop.Token);
+    }
+
+    void CurrentChanged(Manager sender, CurrentSessionChangedEventArgs args) => _ui.InvokeAsync(() =>
+    {
+        if (_disposed) return;
+        UnpinIfAnotherPlays();
+        AttachSession();
+    });
+
+    void SessionsChanged(Manager sender, SessionsChangedEventArgs args) => _ui.InvokeAsync(AttachSession);
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        _refreshVersion++;
+        _seekVersion++;
+        _stop.Cancel();
+        _stop.Dispose();
+        DetachSession();
+        _session = _pinned = null;
+        _title = _artist = "";
+        _duration = _position = TimeSpan.Zero;
+        IsPlaying = _noTimeline = false;
+        Art = null;
+        Palette = CoverPalette.Plain;
+        ForgetBar();
+        if (_manager is not null)
+        {
+            _manager.CurrentSessionChanged -= CurrentChanged;
+            _manager.SessionsChanged -= SessionsChanged;
+            _manager = null;
+        }
     }
 
     public bool SwitchSession(int direction)
@@ -136,10 +169,19 @@ sealed class MediaService
     public async void Seek(double fraction)
     {
         Session? session = _session;
-        if (session == null) return;
+        if (session == null || !double.IsFinite(fraction)) return;
+        int seek = ++_seekVersion;
         if (_noTimeline)
         {
-            if (!_barFound || !await Task.Run(() => _bar.Seek(fraction)) || !ReferenceEquals(session, _session)) return;
+            if (!_barFound) return;
+            await _barAccess.WaitAsync();
+            try
+            {
+                if (seek != _seekVersion || !_barFound || !_noTimeline) return;
+                var bar = _bar;
+                if (!await Task.Run(() => bar.Seek(fraction)) || seek != _seekVersion || !_noTimeline) return;
+            }
+            finally { _barAccess.Release(); }
             _position = _duration * Math.Clamp(fraction, 0, 1);
             _positionAt = DateTime.UtcNow;
             _barTime = TimeSpan.MinValue;
@@ -152,7 +194,7 @@ sealed class MediaService
         {
             var target = TimeSpan.FromTicks((long)(_duration.Ticks * Math.Clamp(fraction, 0, 1)));
             TimeSpan start = session.GetTimelineProperties().StartTime;
-            if (await session.TryChangePlaybackPositionAsync((start + target).Ticks) && ReferenceEquals(session, _session))
+            if (await session.TryChangePlaybackPositionAsync((start + target).Ticks) && seek == _seekVersion && ReferenceEquals(session, _session))
             {
                 _position = target;
                 _positionAt = DateTime.UtcNow;
@@ -199,7 +241,7 @@ sealed class MediaService
         catch { return false; }
     }
 
-    void AttachSession()
+    void DetachSession()
     {
         if (_session != null)
         {
@@ -211,15 +253,26 @@ sealed class MediaService
             }
             catch { }
         }
+    }
 
-        Session? previous = _session;
-        _session = PickSession();
+    void AttachSession()
+    {
+        if (_disposed) return;
+        Session? next = PickSession();
+        if (ReferenceEquals(next, _session)) return;
+        DetachSession();
+        _session = next;
+        _bar = new PlayerBar();
+        _seekVersion++;
         _timelineStamp = default;
-        if (!SameApp(previous, _session))
-        {
-            _noTimeline = _barSearched = false;
-            ForgetBar();
-        }
+        _title = _artist = "";
+        Art = null;
+        Palette = CoverPalette.Plain;
+        _position = _duration = TimeSpan.Zero;
+        _status = default;
+        IsPlaying = false;
+        _noTimeline = _barSearched = false;
+        ForgetBar();
 
         if (_session != null)
         {
@@ -236,7 +289,9 @@ sealed class MediaService
         {
             if (_pinned != null)
             {
-                if (_manager!.GetSessions().FirstOrDefault(session => SameApp(session, _pinned)) is { } pinned) return pinned;
+                var sessions = _manager!.GetSessions();
+                if (sessions.FirstOrDefault(session => ReferenceEquals(session, _pinned)) is { } exact) return exact;
+                if (sessions.FirstOrDefault(session => SameApp(session, _pinned)) is { } pinned) return _pinned = pinned;
                 _pinned = null;
             }
 
@@ -250,17 +305,17 @@ sealed class MediaService
         }
     }
 
-    void OnProperties(Session session, MediaPropertiesChangedEventArgs e) => _ui.InvokeAsync(() => _ = RefreshAsync());
-
-    void OnPlayback(Session session, PlaybackInfoChangedEventArgs e) => _ui.InvokeAsync(() =>
+    void OnProperties(Session session, MediaPropertiesChangedEventArgs e) => _ui.InvokeAsync(() =>
     {
-        ReadPlayback();
-        ReadTimeline();
-        Changed?.Invoke();
+        if (ReferenceEquals(session, _session)) _ = RefreshAsync();
     });
 
-    void OnTimeline(Session session, TimelinePropertiesChangedEventArgs e) => _ui.InvokeAsync(() =>
+    void OnPlayback(Session session, PlaybackInfoChangedEventArgs e) => RefreshPlayback(session);
+    void OnTimeline(Session session, TimelinePropertiesChangedEventArgs e) => RefreshPlayback(session);
+
+    void RefreshPlayback(Session session) => _ui.InvokeAsync(() =>
     {
+        if (!ReferenceEquals(session, _session)) return;
         ReadPlayback();
         ReadTimeline();
         Changed?.Invoke();
@@ -287,27 +342,38 @@ sealed class MediaService
             if (version != _refreshVersion) return;
 
             string title = properties.Title ?? "";
-            bool sameTrack = title == _title;
-            (ImageSource? art, Color[] palette) = (null, CoverPalette.Plain);
-            if (properties.Thumbnail != null)
+            string artist = properties.Artist ?? "";
+            bool sameTrack = title == _title && artist == _artist;
+            if (!sameTrack)
             {
-                (art, palette) = await LoadCoverAsync(properties.Thumbnail);
+                _seekVersion++;
+                _timelineStamp = default;
+                _title = title;
+                _artist = artist;
+                Art = null;
+                Palette = CoverPalette.Plain;
+                ReadPlayback();
+                ReadTimeline();
+                Changed?.Invoke();
+            }
+            if (properties.Thumbnail is { } thumbnail)
+            {
+                var (art, palette) = await LoadCoverAsync(thumbnail);
                 if (version != _refreshVersion) return;
+                if (art != null)
+                {
+                    Art = art;
+                    Palette = palette;
+                }
             }
-
-            _title = title;
-            _artist = properties.Artist ?? "";
-            if (art != null || !sameTrack)
-            {
-                Art = art;
-                Palette = palette;
-            }
+            if (!sameTrack && Art == null) return;
         }
         catch (Exception ex)
         {
             App.Log(ex);
         }
 
+        if (version != _refreshVersion) return;
         ReadPlayback();
         ReadTimeline();
         Changed?.Invoke();
@@ -319,7 +385,7 @@ sealed class MediaService
         {
             using var source = await thumbnail.OpenReadAsync();
             using var stream = source.AsStreamForRead();
-            var buffer = new MemoryStream();
+            using var buffer = new MemoryStream();
             await stream.CopyToAsync(buffer);
             buffer.Position = 0;
             return await Task.Run(() => CoverPalette.Decode(buffer));
@@ -391,47 +457,45 @@ sealed class MediaService
         }
     }
 
-    async void WatchPlayback()
+    async Task PollAsync(CancellationToken stop)
     {
-        while (true)
+        while (!stop.IsCancellationRequested)
         {
-            await Task.Delay(IsPlaying ? PollPlayingMs : PollPausedMs);
             try
             {
+                await Task.Delay(IsPlaying ? PollPlayingMs : PollPausedMs, stop);
+                if (stop.IsCancellationRequested) return;
                 if (ReadPlayback() | ReadTimeline()) Changed?.Invoke();
+                if (!_readingBar && _session is { } session && _noTimeline && IsLive)
+                    _ = ReadBarAsync(session, Source, _seekVersion);
             }
-            catch (Exception ex)
-            {
-                App.Log(ex);
-            }
+            catch (OperationCanceledException) when (stop.IsCancellationRequested) { return; }
+            catch (Exception ex) { App.Log(ex); }
         }
     }
 
-    async void WatchBar()
+    async Task ReadBarAsync(Session session, string app, int seek)
     {
-        while (true)
+        _readingBar = true;
+        try
         {
-            await Task.Delay(IsPlaying ? PollPlayingMs : PollPausedMs);
-            Session? session = _session;
-            if (session == null || !_noTimeline || !IsLive) continue;
-            try
-            {
-                string app = Source;
-                if (!PlayerBar.Supports(app)) continue;
-                PlayerBar.Reading? reading = await Task.Run(() => _bar.Read(app));
-                if (ReferenceEquals(session, _session) && _noTimeline && IsLive) ApplyBarReading(reading);
-            }
-            catch (Exception ex)
-            {
-                App.Log(ex);
-            }
+            if (!PlayerBar.Supports(app)) return;
+            if (!_barAccess.Wait(0)) return;
+            PlayerBar.Reading? reading;
+            var bar = _bar;
+            try { reading = await Task.Run(() => bar.Read(app)); }
+            finally { _barAccess.Release(); }
+            if (ReferenceEquals(session, _session) && seek == _seekVersion && _noTimeline && IsLive)
+                ApplyBarReading(reading);
         }
+        catch (Exception ex) { App.Log(ex); }
+        finally { _readingBar = false; }
     }
 
     void ApplyBarReading(PlayerBar.Reading? reading)
     {
         bool hadTrack = HasTrack;
-        (string title, TimeSpan duration) = (Title, _duration);
+        var before = (Title, Artist, _duration, _barFound, _barPercent);
         _barSearched = true;
 
         if (reading is { } bar)
@@ -459,12 +523,12 @@ sealed class MediaService
         }
 
         UpdateBarDuration();
-        if (HasTrack != hadTrack || Title != title || _duration != duration) Changed?.Invoke();
+        if (HasTrack != hadTrack || before != (Title, Artist, _duration, _barFound, _barPercent)) Changed?.Invoke();
     }
 
     void MeasureLength(int percent)
     {
-        if (percent == _barPercent) return;
+        if (percent is < 0 or > 100 || percent == _barPercent) return;
 
         bool stepped = IsPlaying && percent == _barPercent + 1;
         _barPercent = percent;

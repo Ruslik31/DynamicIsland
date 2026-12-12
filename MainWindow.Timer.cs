@@ -84,9 +84,15 @@ public partial class MainWindow
             return;
         }
 
-        double share = _countdown.RemainingShare;
+        double share = left / _countdown.Total;
         TimerRing.Progress = BubbleRing.Progress = share;
-        BigRing.BeginAnimation(Ring.ProgressProperty, new DoubleAnimation(share, TimerBigView.IsVisible ? TickInterval : TimeSpan.Zero));
+        if (TimerBigView.IsVisible && _countdown.IsRunning)
+            BigRing.BeginAnimation(Ring.ProgressProperty, new DoubleAnimation(share, TickInterval));
+        else
+        {
+            if (BigRing.HasAnimatedProperties) BigRing.BeginAnimation(Ring.ProgressProperty, null);
+            BigRing.Progress = share;
+        }
         int seconds = (int)Math.Ceiling(left.TotalSeconds);
         if (seconds == _shownSeconds) return;
         _shownSeconds = seconds;

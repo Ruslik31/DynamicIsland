@@ -405,7 +405,7 @@ public partial class MainWindow
     void UpdateVoiceTime()
     {
         if (!_discord.InCall || !VoiceBigView.IsVisible) return;
-        int seconds = (int)(DateTime.Now - _discord.JoinedAt).TotalSeconds;
+        int seconds = (int)(DateTime.UtcNow - _discord.JoinedAt).TotalSeconds;
         if (seconds == _shownVoiceSeconds) return;
         _shownVoiceSeconds = seconds;
         VoiceTime.Text = DescribeElapsed(TimeSpan.FromSeconds(Math.Max(seconds, 0)));

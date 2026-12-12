@@ -69,6 +69,7 @@ sealed class Updater
             LatestVersion = Normalize(Version.Parse(release.GetProperty("tag_name").GetString()!.TrimStart('v')));
             Notes = release.TryGetProperty("body", out JsonElement body) ? ParseNotes(body.GetString() ?? "") : [];
             _downloadUrl = _digest = "";
+            TotalBytes = 0;
             foreach (JsonElement asset in release.GetProperty("assets").EnumerateArray())
             {
                 if (asset.GetProperty("name").GetString() != AssetName) continue;
@@ -116,7 +117,8 @@ sealed class Updater
         using var stalled = new CancellationTokenSource(StallTimeout);
         using HttpResponseMessage response = await Http.GetAsync(_downloadUrl, HttpCompletionOption.ResponseHeadersRead, stalled.Token);
         response.EnsureSuccessStatusCode();
-        long total = response.Content.Headers.ContentLength ?? 0, done = 0;
+        long total = response.Content.Headers.ContentLength ?? TotalBytes, done = 0;
+        if (TotalBytes > 0 && total != TotalBytes) throw new InvalidDataException("Unexpected release asset size.");
         if (total > 0) TotalBytes = total;
 
         using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
@@ -132,16 +134,23 @@ sealed class Updater
                 sha.AppendData(buffer, 0, read);
                 done += read;
                 int percent = total > 0 ? (int)(done * 100 / total) : 0;
+                DownloadedBytes = done;
                 if (percent == Percent) continue;
                 Percent = percent;
-                DownloadedBytes = done;
                 Changed?.Invoke();
             }
         }
 
+        VerifyDownload(done, total, _digest, HashPrefix + Convert.ToHexString(sha.GetHashAndReset()));
+        TotalBytes = DownloadedBytes = done;
+        Percent = 100;
+    }
+
+    internal static void VerifyDownload(long done, long total, string digest, string hash)
+    {
+        if (done == 0) throw new InvalidDataException("Empty update.");
         if (total > 0 && done != total) throw new IOException($"The update came short: {done} of {total} bytes.");
-        string hash = HashPrefix + Convert.ToHexString(sha.GetHashAndReset());
-        if (_digest.Length > 0 && !hash.Equals(_digest, StringComparison.OrdinalIgnoreCase))
+        if (digest.Length > 0 && !hash.Equals(digest, StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("The update does not match the hash GitHub gives for it.");
     }
 

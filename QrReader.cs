@@ -17,7 +17,12 @@ static class QrReader
     public static string? Read(Int32Rect area)
     {
         int width = area.Width, height = area.Height;
-        byte[] pixels = Capture(area.X, area.Y, width, height);
+        if (width <= 0 || height <= 0) return null;
+        return Decode(Capture(area.X, area.Y, width, height), width, height);
+    }
+
+    internal static string? Decode(byte[] pixels, int width, int height)
+    {
         var reader = new BarcodeReaderGeneric
         {
             Options = new DecodingOptions { PossibleFormats = [BarcodeFormat.QR_CODE], TryHarder = true, TryInverted = true },
@@ -27,18 +32,26 @@ static class QrReader
 
     static byte[] Capture(int left, int top, int width, int height)
     {
-        byte[] pixels = new byte[width * height * BytesPerPixel];
+        byte[] pixels = new byte[checked(width * height * BytesPerPixel)];
         IntPtr screen = GetDC(IntPtr.Zero), memory = CreateCompatibleDC(screen), bitmap = CreateCompatibleBitmap(screen, width, height);
         try
         {
+            if (screen == IntPtr.Zero || memory == IntPtr.Zero || bitmap == IntPtr.Zero)
+                throw new InvalidOperationException("Failed to allocate QR capture surface.");
             IntPtr previous = SelectObject(memory, bitmap);
-            BitBlt(memory, 0, 0, width, height, screen, left, top, CopyWithLayeredWindows);
-            SelectObject(memory, previous);
+            if (previous == IntPtr.Zero) throw new InvalidOperationException("Failed to select QR bitmap.");
+            try
+            {
+                if (!BitBlt(memory, 0, 0, width, height, screen, left, top, CopyWithLayeredWindows))
+                    throw new InvalidOperationException("Failed to capture QR area.");
+            }
+            finally { SelectObject(memory, previous); }
             var info = new BITMAPINFOHEADER
             {
                 Size = Marshal.SizeOf<BITMAPINFOHEADER>(), Width = width, Height = -height, Planes = 1, BitCount = BytesPerPixel * 8,
             };
-            GetDIBits(screen, bitmap, 0, (uint)height, pixels, ref info, 0);
+            if (GetDIBits(screen, bitmap, 0, (uint)height, pixels, ref info, 0) != height)
+                throw new InvalidOperationException("Incomplete QR bitmap.");
         }
         finally
         {

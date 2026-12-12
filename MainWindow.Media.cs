@@ -33,7 +33,7 @@ public partial class MainWindow
     readonly FrameLoop _eqLoop;
     ImageSource? _cover;
     Color[]? _rimPalette;
-    string _lastTitle = "";
+    string _lastTitle = "", _lastArtist = "";
     DateTime _lastPlayedAt = DateTime.MinValue;
     bool _shownPlaying;
     int _skipDirection = 1;
@@ -53,7 +53,8 @@ public partial class MainWindow
     void OnMediaChanged()
     {
         string title = _media.HasTrack ? _media.Name : "";
-        bool newTrack = title.Length > 0 && title != _lastTitle;
+        bool newTrack = title.Length > 0 && (title != _lastTitle || _media.Artist != _lastArtist);
+        _lastArtist = _media.Artist;
         _lastTitle = title;
 
         bool asked = _clock.Elapsed.TotalSeconds - _sourceSwitchedAt < SkipMemorySeconds;

@@ -61,9 +61,10 @@ sealed class Shelf
     bool AddNew(IEnumerable<string> paths)
     {
         var added = new List<Item>();
+        var known = _items.Select(item => item.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (string path in paths)
         {
-            if (_items.Any(item => string.Equals(item.Path, path, StringComparison.OrdinalIgnoreCase))) continue;
+            if (!known.Add(path)) continue;
             var fresh = new Item(path);
             _items.Add(fresh);
             added.Add(fresh);
@@ -92,6 +93,7 @@ sealed class Shelf
                 if (picture == null) continue;
                 _ui.InvokeAsync(() =>
                 {
+                    if (!_items.Contains(item)) return;
                     item.Picture = picture;
                     item.IsPhoto = photo;
                     PictureLoaded?.Invoke(item);

@@ -1,0 +1,18 @@
+$ErrorActionPreference = 'Stop'
+Push-Location (Join-Path $PSScriptRoot '..')
+try {
+    function Invoke-IslandCheck([string]$Tool, [string[]]$Arguments) {
+        & $Tool @Arguments
+        if ($LASTEXITCODE -ne 0) { throw "$Tool $Arguments returned $LASTEXITCODE" }
+    }
+    Invoke-IslandCheck dotnet @('build', 'DiscordIsland.csproj', '-c', 'Release', '-warnaserror')
+    Invoke-IslandCheck dotnet @('build', 'tools/BridgeProbe', '-c', 'Release', '-warnaserror')
+    foreach ($project in 'UpdaterProbe', 'VoiceProbe', 'CoreProbe') {
+        Invoke-IslandCheck dotnet @('run', '-c', 'Release', '--project', "tools/$project")
+    }
+    Invoke-IslandCheck node @('--check', 'plugin/DiscordIslandBridge.plugin.js')
+    Invoke-IslandCheck node @('tools/plugin-probe.cjs')
+    Invoke-IslandCheck dotnet @('run', '-c', 'Release', '--no-build', '--project', 'tools/CoreProbe', '--', '--preview')
+} finally {
+    Pop-Location
+}

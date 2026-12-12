@@ -18,7 +18,7 @@ enum Sky
 
 sealed record Place(string Name, string Region, double Latitude, double Longitude);
 
-sealed class WeatherService
+sealed class WeatherService : IDisposable
 {
     public enum Stage { Off, Loading, Ready, NoPlace, Failed }
 
@@ -44,8 +44,8 @@ sealed class WeatherService
 
     Geolocator? _locator;
     DateTime _readAgainAt, _reportAt;
-    bool _reading;
-    int _moves;
+    CancellationTokenSource? _request;
+    bool _disposed;
 
     public event Action? Changed;
 
@@ -55,42 +55,73 @@ sealed class WeatherService
 
     public async Task RefreshAsync(bool force = false)
     {
+        if (_disposed) return;
         if (!Settings.Weather)
         {
+            CancelRequest();
+            _readAgainAt = default;
             if (State != Stage.Off) Set(Stage.Off);
             return;
         }
-        if (_reading || !force && DateTime.UtcNow < _readAgainAt) return;
+        if (_request != null || !force && DateTime.UtcNow < _readAgainAt) return;
 
-        _reading = true;
-        if (Now == null) Set(Stage.Loading);
-        Stage reached;
-        int moves;
-        do
+        using var request = new CancellationTokenSource();
+        _request = request;
+        Stage reached = Stage.Failed;
+        try
         {
-            moves = _moves;
-            reached = await TryReadAsync();
+            if (Now == null) Set(Stage.Loading);
+            var position = await LocateAsync(request.Token);
+            request.Token.ThrowIfCancellationRequested();
+            if (position is { } place)
+            {
+                var report = await ReadAsync(place, request.Token);
+                request.Token.ThrowIfCancellationRequested();
+                Now = report;
+                _reportAt = DateTime.UtcNow;
+                reached = Stage.Ready;
+            }
+            else reached = Stage.NoPlace;
         }
-        while (moves != _moves && Settings.Weather);
-        _reading = false;
-
+        catch (OperationCanceledException) when (request.IsCancellationRequested) { return; }
+        catch (Exception ex)
+        {
+            if (ex is not (HttpRequestException or OperationCanceledException)) App.Log(ex);
+        }
+        finally
+        {
+            if (ReferenceEquals(_request, request)) _request = null;
+        }
+        if (request.IsCancellationRequested) return;
         _readAgainAt = DateTime.UtcNow + (reached == Stage.Ready ? ReadEvery : RetryAfter);
         bool fresh = Now != null && DateTime.UtcNow - _reportAt < StaleAfter;
         Set(!Settings.Weather ? Stage.Off : fresh ? Stage.Ready : reached);
     }
 
+    void CancelRequest()
+    {
+        var request = _request;
+        _request = null;
+        request?.Cancel();
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        CancelRequest();
+    }
+
     public void Relocate()
     {
-        _moves++;
-        Set(Settings.Weather ? Stage.Loading : Stage.Off);
+        CancelRequest();
+        Now = null;
         _ = RefreshAsync(true);
     }
 
     public static async Task<Place[]> SearchAsync(string query, CancellationToken cancel)
     {
         string url = string.Create(CultureInfo.InvariantCulture, $"{SearchUrl}&count={AskedPlaces}&name={Uri.EscapeDataString(query)}");
-        using var stream = await Http.GetStreamAsync(url, cancel);
-        using JsonDocument json = await JsonDocument.ParseAsync(stream, cancellationToken: cancel);
+        using JsonDocument json = await GetJsonAsync(url, cancel);
         if (!json.RootElement.TryGetProperty("results", out JsonElement found)) return [];
 
         return found.EnumerateArray().Select(place =>
@@ -112,44 +143,32 @@ sealed class WeatherService
         Changed?.Invoke();
     }
 
-    async Task<Stage> TryReadAsync()
+    static async Task<JsonDocument> GetJsonAsync(string url, CancellationToken token)
     {
-        try
-        {
-            return await ReadAsync();
-        }
-        catch (Exception ex)
-        {
-            if (ex is not (HttpRequestException or TaskCanceledException)) App.Log(ex);
-            return Stage.Failed;
-        }
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
+        deadline.CancelAfter(Http.Timeout);
+        using var stream = await Http.GetStreamAsync(url, deadline.Token);
+        return await JsonDocument.ParseAsync(stream, cancellationToken: deadline.Token);
     }
 
-    async Task<Stage> ReadAsync()
+    static async Task<Report> ReadAsync(BasicGeoposition place, CancellationToken token)
     {
-        int moves = _moves;
-        if (await LocateAsync() is not { } place) return Stage.NoPlace;
-
         string url = string.Create(CultureInfo.InvariantCulture,
             $"{ForecastUrl}&latitude={Math.Round(place.Latitude, PlaceDigits)}&longitude={Math.Round(place.Longitude, PlaceDigits)}");
-        using var stream = await Http.GetStreamAsync(url);
-        using JsonDocument json = await JsonDocument.ParseAsync(stream);
-        if (moves != _moves) return Stage.Loading;
-
-        Now = Parse(json.RootElement);
-        _reportAt = DateTime.UtcNow;
-        return Stage.Ready;
+        using var json = await GetJsonAsync(url, token);
+        return Parse(json.RootElement);
     }
 
-    async Task<BasicGeoposition?> LocateAsync()
+    async Task<BasicGeoposition?> LocateAsync(CancellationToken token)
     {
         if (Settings.Place is { } chosen) return new BasicGeoposition { Latitude = chosen.Latitude, Longitude = chosen.Longitude };
 
         try
         {
             if (await Geolocator.RequestAccessAsync() != GeolocationAccessStatus.Allowed) return null;
+            token.ThrowIfCancellationRequested();
             _locator ??= new Geolocator { DesiredAccuracyInMeters = PlaceAccuracyMeters };
-            Geoposition found = await _locator.GetGeopositionAsync(PlaceAge, PlaceTimeout);
+            Geoposition found = await _locator.GetGeopositionAsync(PlaceAge, PlaceTimeout).AsTask(token);
             return found.Coordinate.Point.Position;
         }
         catch (UnauthorizedAccessException)
@@ -158,17 +177,23 @@ sealed class WeatherService
         }
     }
 
-    static Report Parse(JsonElement root)
+    internal static Report Parse(JsonElement root)
     {
         JsonElement now = root.GetProperty("current"), hourly = root.GetProperty("hourly");
         JsonElement times = hourly.GetProperty("time"), degrees = hourly.GetProperty("temperature_2m");
         JsonElement codes = hourly.GetProperty("weather_code"), days = hourly.GetProperty("is_day");
 
-        var hours = new List<Hour>();
-        for (int i = 1; i < times.GetArrayLength() && hours.Count < ShownHours; i++)
+        var hours = new List<Hour>(ShownHours);
+        int count = Math.Min(Math.Min(times.GetArrayLength(), degrees.GetArrayLength()),
+            Math.Min(codes.GetArrayLength(), days.GetArrayLength()));
+        for (int i = 1; i < count && hours.Count < ShownHours; i++)
         {
-            int at = DateTime.Parse(times[i].GetString()!, CultureInfo.InvariantCulture).Hour;
-            hours.Add(new Hour(at, Whole(degrees[i]), SkyOf(codes[i].GetInt32()), days[i].GetInt32() == 0));
+            if (times[i].ValueKind != JsonValueKind.String ||
+                !DateTime.TryParse(times[i].GetString(), CultureInfo.InvariantCulture, DateTimeStyles.None, out var time) ||
+                degrees[i].ValueKind != JsonValueKind.Number || codes[i].ValueKind != JsonValueKind.Number ||
+                days[i].ValueKind != JsonValueKind.Number || !codes[i].TryGetInt32(out int code) ||
+                !days[i].TryGetInt32(out int day)) continue;
+            hours.Add(new Hour(time.Hour, Whole(degrees[i]), SkyOf(code), day == 0));
         }
         return new Report(Whole(now.GetProperty("temperature_2m")), Whole(now.GetProperty("apparent_temperature")),
             Whole(now.GetProperty("wind_speed_10m")), SkyOf(now.GetProperty("weather_code").GetInt32()),

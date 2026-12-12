@@ -198,25 +198,25 @@ static class Native
         SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
 
     /// <summary>Обрезает окно по набору скруглённых прямоугольников (в пикселях окна): клики вне них проходят сквозь окно.</summary>
-    public static void SetShapeRegion(IntPtr hwnd, (int L, int T, int R, int B, int Rad)[] pieces)
+    public static bool SetShapeRegion(IntPtr hwnd, ReadOnlySpan<(int L, int T, int R, int B, int Rad)> pieces)
     {
-        IntPtr region = IntPtr.Zero;
-        foreach ((int l, int t, int r, int b, int rad) in pieces)
+        IntPtr region = CreateRectRgn(0, 0, 0, 0);
+        if (region == IntPtr.Zero) return false;
+        try
         {
-            IntPtr part = CreateRoundRectRgn(l, t, r + 1, b + 1, rad * 2, rad * 2);
-            if (region == IntPtr.Zero)
+            foreach (var (l, t, r, b, rad) in pieces)
             {
-                region = part;
-                continue;
+                if (r <= l || b <= t) continue;
+                IntPtr part = CreateRoundRectRgn(l, t, r + 1, b + 1, rad * 2, rad * 2);
+                if (part == IntPtr.Zero) return false;
+                try { if (CombineRgn(region, region, part, RGN_OR) == 0) return false; }
+                finally { DeleteObject(part); }
             }
-            IntPtr merged = CreateRectRgn(0, 0, 0, 0);
-            CombineRgn(merged, region, part, RGN_OR);
-            DeleteObject(region);
-            DeleteObject(part);
-            region = merged;
+            if (SetWindowRgn(hwnd, region, true) == 0) return false;
+            region = IntPtr.Zero; // Windows owns the region only after success.
+            return true;
         }
-        if (region == IntPtr.Zero) region = CreateRectRgn(0, 0, 0, 0);
-        SetWindowRgn(hwnd, region, true); // регионом дальше владеет система
+        finally { if (region != IntPtr.Zero) DeleteObject(region); }
     }
 
     public static bool IsForegroundFullscreen(IntPtr self)

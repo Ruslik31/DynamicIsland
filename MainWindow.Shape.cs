@@ -56,6 +56,7 @@ public partial class MainWindow
     bool _finishingBottomMusicReturn;
     double _growBubbleX;
     Rect _pillRect = Rect.Empty, _bubbleRect = Rect.Empty, _growFrom = Rect.Empty;
+    readonly List<(int L, int T, int R, int B, int Rad)> _pieces = new(5);
     (int L, int T, int R, int B, int Rad)[] _region = [];
     readonly Spring _bubbleGrow = new(0, 300, 24), _islandShift = new(0, 300, 24), _normalTransition = new(Settings.DiscordMusicState == DiscordMusicState.Normal ? 1 : 0, 240, 24), _bottomMusicScale = new(1, 320, 20), _bottomMusicWidth = new(CompactMediaWidth, 280, 28);
     bool _bottomMusicHovered, _bottomMusicPressed, _bottomMusicDragging, _bottomMusicDropToCompact;
@@ -386,16 +387,20 @@ public partial class MainWindow
     void UpdateWindowRegion(double dpi)
     {
         if (_hwnd == IntPtr.Zero) return;
-        var pieces = new List<(int L, int T, int R, int B, int Rad)>(4);
+        var pieces = _pieces;
+        pieces.Clear();
         RegionPiece(Pill, Pill.CornerRadius.TopLeft, pieces, dpi);
         if (Bubble.IsVisible) RegionPiece(Bubble, Bubble.RenderSize.Height / 2, pieces, dpi);
         if (BottomMusic.IsVisible) RegionPiece(BottomMusic, BottomMusic.RenderSize.Height / 2, pieces, dpi);
         if (PullHandle.IsVisible) RegionPiece(PullHandle, PullHandle.RenderSize.Height / 2, pieces, dpi);
         if (ReturnVoiceLayer.IsVisible) RegionPiece(ReturnVoiceLayer, ReturnVoiceLayer.RenderSize.Height / 2, pieces, dpi);
-        var next = pieces.ToArray();
-        if (next.AsSpan().SequenceEqual(_region)) return;
-        _region = next;
-        Native.SetShapeRegion(_hwnd, next);
+        var next = System.Runtime.InteropServices.CollectionsMarshal.AsSpan(pieces);
+        if (next.SequenceEqual(_region)) return;
+        if (Native.SetShapeRegion(_hwnd, next))
+        {
+            if (_region.Length != next.Length) _region = next.ToArray();
+            else next.CopyTo(_region);
+        }
     }
 
     void PlaceGestureHints(Rect pill)

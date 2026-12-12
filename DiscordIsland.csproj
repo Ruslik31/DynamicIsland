@@ -16,6 +16,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="VoiceProbe" />
+    <InternalsVisibleTo Include="CoreProbe" />
     <Compile Remove="tools\**" />
     <EmbeddedResource Remove="tools\**" />
     <None Remove="tools\**" />

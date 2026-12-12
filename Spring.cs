@@ -32,6 +32,7 @@ sealed class Spring
 
     public bool Advance(double dt)
     {
+        if (Value == Target && Velocity == 0) return false;
         while (dt > 0)
         {
             double h = Math.Min(Step, dt);

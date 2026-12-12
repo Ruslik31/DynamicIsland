@@ -191,7 +191,7 @@ sealed class DiscordService : IDisposable
         Started = true;
         PluginVersion = "демо";
         Me = new DiscordUser("1", "Вы", $"{Defaults}0.png");
-        JoinedAt = DateTime.Now.AddMinutes(-12).AddSeconds(-34);
+        JoinedAt = DateTime.UtcNow.AddMinutes(-12).AddSeconds(-34);
         Voice = new VoiceState(
             new VoiceChannel("10", "Общий голосовой", "20", "Демо-сервер", 2),
             [
@@ -337,7 +337,7 @@ sealed class DiscordService : IDisposable
         VoiceState was = Voice;
         bool sameChannel = was.Channel is { } oldChannel && target.Channel is { } newChannel && oldChannel.Id == newChannel.Id && oldChannel.GuildId == newChannel.GuildId;
         if (target.Channel is null) JoinedAt = default;
-        if (target.Channel is not null && !sameChannel) JoinedAt = DateTime.Now;
+        if (target.Channel is not null && !sameChannel) JoinedAt = DateTime.UtcNow;
 
         _speaking.Clear();
         foreach (VoiceMember member in target.Members)
@@ -362,9 +362,10 @@ sealed class DiscordService : IDisposable
     {
         // Keep the inactive source current for failover and AFK-only updates.
         ref VoiceState source = ref (rpc ? ref _rpcVoice : ref _bridgeVoice);
+        var previous = source;
         source = VoiceSelection.WithSpeaker(source, userId, on);
         if (!InCall || rpc != UseRpc) return;
-        Voice = VoiceSelection.WithSpeaker(Voice, userId, on);
+        Voice = ReferenceEquals(previous, Voice) ? source : VoiceSelection.WithSpeaker(Voice, userId, on);
         if (on ? !_speaking.Add(userId) : !_speaking.Remove(userId)) return;
         SpeakingChanged?.Invoke(userId, on);
     }

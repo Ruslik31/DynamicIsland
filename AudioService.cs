@@ -2,7 +2,7 @@ using System.Runtime.InteropServices;
 
 namespace DynamicIsland;
 
-sealed class AudioService
+sealed class AudioService : IDisposable
 {
     const uint HeadphonesFormFactor = 3, HeadsetFormFactor = 5;
     const int SessionExpired = 2;
@@ -185,6 +185,8 @@ sealed class AudioService
             Marshal.ReleaseComObject(store);
         }
     }
+
+    public void Dispose() => ReleaseDevice();
 
     void ReleaseDevice()
     {

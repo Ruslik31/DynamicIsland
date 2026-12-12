@@ -1,0 +1,116 @@
+using System.Diagnostics;
+using System.IO;
+using System.Text.Json;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using DynamicIsland;
+using ZXing;
+using ZXing.Common;
+
+static class Program
+{
+    static int checks;
+    static void Check(bool success, string name)
+    {
+        if (!success) throw new Exception(name);
+        Console.WriteLine("PASS " + name);
+        checks++;
+    }
+
+    sealed class ManualTime : TimeProvider
+    {
+        public long Seconds;
+        public override long TimestampFrequency => 1;
+        public override long GetTimestamp() => Seconds;
+    }
+
+    [STAThread]
+    static int Main(string[] args)
+    {
+        if (args.Contains("--preview")) return ViewProbe.Run();
+        var clock = new ManualTime();
+        var timer = new Countdown(clock);
+        timer.Start(TimeSpan.FromSeconds(60));
+        clock.Seconds = 15;
+        Check(timer.RemainingShare == .75, "timer uses monotonic elapsed time");
+        timer.Toggle();
+        clock.Seconds = 100;
+        Check(!timer.IsRunning && timer.Remaining.TotalSeconds == 45, "pause");
+        timer.Toggle();
+        clock.Seconds = 148;
+        Check(timer.Remaining == TimeSpan.Zero, "no negative time");
+        timer.Start(TimeSpan.Zero);
+        Check(!timer.IsActive, "empty timer");
+
+        foreach (int hz in new[] { 30, 60, 120, 144, 240 })
+        {
+            var spring = new Spring(0) { Target = 300 };
+            for (int i = 0; i < hz * 3; i++) spring.Advance(1d / hz);
+            Check(spring.Value == 300 && spring.Velocity == 0 && !spring.Advance(.05), $"spring settles at {hz} Hz");
+        }
+
+        Check(PlayerBar.ParseTime("1:02:03")?.TotalSeconds == 3723, "long track");
+        Check(PlayerBar.ParseTime("65:20")?.TotalSeconds == 3920, "total minutes");
+        Check(PlayerBar.ParseTime("1:60") == null && PlayerBar.ParseTime("2147483647:00:00") == null, "invalid and overflowing times");
+        var lines = LyricsService.Parse("[00:05.25][00:09]B\n[00:02]A\n[0:60]bad\n[0:" + new string('9', 400) + "]bad");
+        Check(lines.Length == 3 && lines[0].Text == "A" && lines[1].Time.TotalSeconds == 5.25, "sorted LRC with malformed timestamps");
+
+        var place = Settings.ParsePlace(["City", "Region", "-25.6", "130.1"]);
+        Check(place?.Latitude == -25.6 && place.Longitude == 130.1, "locale-independent coordinates");
+        Check(Settings.ParsePlace(["x", "", "NaN", "1"]) == null && Settings.ParsePlace(["x", "", "0", "181"]) == null, "invalid coordinates");
+        using var forecast = JsonDocument.Parse("""
+            {"current":{"temperature_2m":-1.5,"apparent_temperature":-3.5,"wind_speed_10m":2.5,"weather_code":71,"is_day":0},
+             "hourly":{"time":["2026-01-01T22:00","2026-01-01T23:00","2026-01-02T00:00","2026-01-02T01:00"],
+             "temperature_2m":[0,null,-1,3],"weather_code":[1,1,95],"is_day":[1,0,0,0]}}
+            """);
+        var weather = WeatherService.Parse(forecast.RootElement);
+        Check(weather is { Degrees: -2, Feels: -4, Wind: 3, Night: true, Sky: Sky.Snow }, "current weather rounding and classification");
+        Check(weather.Hours is [{ At: 0, Degrees: -1, Sky: Sky.Storm, Night: true }], "partial forecast at midnight");
+
+        var analyzer = new SpectrumAnalyzer(48000);
+        var bands = new float[SpectrumAnalyzer.Bands];
+        analyzer.Analyze(bands);
+        Check(bands.All(x => x == 0), "spectrum silence");
+        int Peak(double hz)
+        {
+            float[] tone = Enumerable.Range(0, 16384).Select(i => (float)Math.Sin(2 * Math.PI * hz * i / 48000)).ToArray();
+            analyzer.Push(tone, tone.Length);
+            analyzer.Analyze(bands);
+            return Array.IndexOf(bands, bands.Max());
+        }
+        Check(Peak(150) < Peak(4000) && bands.All(float.IsFinite), "spectrum separates low and high tones");
+
+        var qr = new BarcodeWriterPixelData { Format = BarcodeFormat.QR_CODE,
+            Options = new EncodingOptions { Width = 256, Height = 256 } }.Write("island-probe");
+        Check(QrReader.Decode(qr.Pixels, qr.Width, qr.Height) == "island-probe", "synthetic QR roundtrip");
+        Check(QrReader.Read(Int32Rect.Empty) is null, "empty selection");
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(BitmapSource.Create(2, 2, 96, 96, PixelFormats.Bgr32, null,
+            new byte[] { 0,0,255,0, 0,0,255,0, 0,0,255,0, 0,0,255,0 }, 8)));
+        using var png = new MemoryStream();
+        encoder.Save(png);
+        png.Position = 0;
+        var cover = CoverPalette.Decode(png);
+        Check(cover.Art.IsFrozen && cover.Palette.Length > 0, "WPF cover decode and palette");
+
+        var dispatcher = Dispatcher.CurrentDispatcher;
+        using var media = new MediaService(dispatcher);
+        SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(dispatcher));
+        var startup = media.StartAsync();
+        var elapsed = Stopwatch.StartNew();
+        while (!startup.IsCompleted && elapsed.Elapsed.TotalSeconds < 8)
+            dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+        Check(startup.IsCompletedSuccessfully, "Windows media manager startup");
+        media.Dispose();
+        media.Dispose();
+        Check(!media.HasTrack && !media.IsPlaying && media.Position == TimeSpan.Zero && !media.SwitchSession(1), "media shutdown and repeated disposal");
+        using var spectrum = new SpectrumService();
+        spectrum.Dispose();
+        spectrum.Active = true;
+        Check(!spectrum.Active, "closed spectrum stays inactive");
+        Console.WriteLine($"PASS {checks} core checks");
+        return 0;
+    }
+}

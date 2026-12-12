@@ -36,6 +36,7 @@ sealed class FrameLoop
 
     void OnRendering(object? sender, EventArgs e)
     {
+        if (!Running) return;
         long now = Stopwatch.GetTimestamp();
         double elapsed = Stopwatch.GetElapsedTime(_last, now).TotalSeconds;
         if (elapsed <= 0 || elapsed < _shortestStep) return;

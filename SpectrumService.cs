@@ -2,7 +2,7 @@ using System.Runtime.InteropServices;
 
 namespace DynamicIsland;
 
-sealed class SpectrumService
+sealed class SpectrumService : IDisposable
 {
     public const int Bands = SpectrumAnalyzer.Bands;
 
@@ -18,7 +18,7 @@ sealed class SpectrumService
     readonly float[] _scratch = new float[Bands];
     readonly AutoResetEvent _wake = new(false);
     Thread? _thread;
-    volatile bool _active, _failed;
+    volatile bool _active, _failed, _stopping;
 
     IAudioClient? _client;
     IAudioCaptureClient? _capture;
@@ -37,7 +37,7 @@ sealed class SpectrumService
         get => _active;
         set
         {
-            if (_active == value) return;
+            if (_stopping || _active == value) return;
             _active = value;
             if (!value) return;
             if (_thread == null)
@@ -56,10 +56,25 @@ sealed class SpectrumService
         return true;
     }
 
+    public void Dispose()
+    {
+        if (_stopping) return;
+        _stopping = true;
+        _active = false;
+        _wake.Set();
+        if (_thread is null || _thread.Join(300)) _wake.Dispose();
+    }
+
     void CaptureLoop()
     {
+        try { CaptureUntilStopped(); }
+        finally { Close(); }
+    }
+
+    void CaptureUntilStopped()
+    {
         long lastActive = Environment.TickCount64, lastCheck = 0;
-        while (true)
+        while (!_stopping)
         {
             long now = Environment.TickCount64;
             if (_active) lastActive = now;
@@ -78,7 +93,7 @@ sealed class SpectrumService
                     if (_failed)
                     {
                         Close();
-                        Thread.Sleep(RetryMs);
+                        _wake.WaitOne(RetryMs);
                         continue;
                     }
                     lastCheck = now;
@@ -96,7 +111,7 @@ sealed class SpectrumService
                 if (!Drain())
                 {
                     Close();
-                    Thread.Sleep(DrainRetryMs);
+                    _wake.WaitOne(DrainRetryMs);
                     continue;
                 }
                 Analyze();
@@ -106,7 +121,7 @@ sealed class SpectrumService
                 App.Log(ex);
                 _failed = true;
                 Close();
-                Thread.Sleep(RetryMs);
+                _wake.WaitOne(RetryMs);
                 continue;
             }
             Thread.Sleep(PollMs);
@@ -176,8 +191,9 @@ sealed class SpectrumService
             if (frames == 0) return true;
             if (_capture.GetBuffer(out IntPtr data, out frames, out int flags, out _, out _) < 0) return false;
             if (frames == 0) return true;
-            Push(data, (int)frames, (flags & BufferSilent) != 0);
-            _capture.ReleaseBuffer(frames);
+            try { Push(data, (int)frames, (flags & BufferSilent) != 0); }
+            finally { _capture.ReleaseBuffer(frames); }
+            if (_stopping) return true;
         }
     }
 

@@ -3,7 +3,7 @@
  * @author Ruslik31
  * @authorLink https://github.com/Ruslik31
  * @description Передаёт в Discord Island состояние голосового канала, кто говорит и уведомления о сообщениях. Работает только локально (127.0.0.1), токен аккаунта не используется.
- * @version 1.1.1
+ * @version 1.1.2
  * @source https://github.com/Ruslik31/DynamicIsland/blob/discord-island/plugin/DiscordIslandBridge.plugin.js
  * @website https://github.com/Ruslik31/DynamicIsland/releases/latest
  */
@@ -21,6 +21,9 @@ module.exports = class DiscordIslandBridge {
     // ---------- жизненный цикл ----------
 
     start() {
+        if (this.stopped === false) this.stop();
+        this.voiceTimer = null;
+        this.voiceChannelId = null;
         this.settings = Object.assign({}, DEFAULTS, BdApi.Data.load(PLUGIN, "settings") || {});
         this.stopped = false;
         this.sock = null;
@@ -53,11 +56,14 @@ module.exports = class DiscordIslandBridge {
         try { BdApi.Patcher.unpatchAll(PLUGIN); } catch (e) { /* ничего */ }
         for (const t of this.timers) clearTimeout(t);
         this.timers.clear();
+        this.voiceTimer = null;
+        this.authed = false;
+        this.speaking.clear();
         clearInterval(this.pingTimer);
         this.pingTimer = null;
         const s = this.sock;
         this.sock = null;
-        if (s) { try { s.onclose = null; s.close(); } catch (e) { /* ничего */ } }
+        if (s) { try { s.onopen = s.onmessage = s.onclose = null; s.close(); } catch (e) { /* ничего */ } }
     }
 
     // ---------- модули Discord ----------
@@ -157,6 +163,7 @@ module.exports = class DiscordIslandBridge {
             if (!this.stopped) fn();
         }, ms);
         this.timers.add(t);
+        return t;
     }
 
     send(obj) {
@@ -273,16 +280,27 @@ module.exports = class DiscordIslandBridge {
     }
 
     scheduleVoice() {
-        if (this.voiceTimer) return;
-        this.voiceTimer = setTimeout(() => { this.voiceTimer = null; this.guard("voice", () => this.sendVoice(false)); }, 40);
-        this.timers.add(this.voiceTimer);
+        if (this.stopped || this.voiceTimer != null) return;
+        this.voiceTimer = this.later(() => {
+            this.voiceTimer = null;
+            this.guard("voice", () => this.sendVoice(false));
+        }, 40);
+    }
+
+    syncVoiceChannel() {
+        const channel = this.m.selChannel?.getVoiceChannelId?.() || null;
+        if (channel !== this.voiceChannelId) {
+            this.speaking.clear();
+            this.voiceChannelId = channel;
+        }
+        return channel;
     }
 
     voiceSnapshot() {
-        const { selChannel, channel, guild, voice, media, user } = this.m;
+        const { channel, guild, voice, media, user } = this.m;
         const selfMute = media && media.isSelfMute ? !!media.isSelfMute() : false;
         const selfDeaf = media && media.isSelfDeaf ? !!media.isSelfDeaf() : false;
-        const chId = selChannel && selChannel.getVoiceChannelId && selChannel.getVoiceChannelId();
+        const chId = this.syncVoiceChannel();
         if (!chId) return { t: "voice", channel: null, members: [], selfMute, selfDeaf };
 
         const ch = channel && channel.getChannel(chId);
@@ -294,6 +312,10 @@ module.exports = class DiscordIslandBridge {
         const list = states instanceof Map ? Array.from(states.values()) : Object.values(states);
         const me = user && user.getCurrentUser();
 
+        if (this.speaking.size) {
+            const present = new Set(list.map(s => s.userId));
+            for (const id of this.speaking.keys()) if (!present.has(id)) this.speaking.delete(id);
+        }
         const members = list.map((s) => {
             const id = s.userId;
             const u = user && user.getUser(id);
@@ -327,17 +349,16 @@ module.exports = class DiscordIslandBridge {
         const key = JSON.stringify(snap, (k, v) => (k === "speaking" ? undefined : v));
         if (!force && key === this.lastVoiceKey) return;
         this.lastVoiceKey = key;
-        if (!snap.channel) this.speaking.clear();
         this.send(snap);
     }
 
     onSpeaking(a) {
         const id = a.userId;
-        if (!id) return;
+        if (!id || !this.syncVoiceChannel()) return;
         const flags = Number(a.speakingFlags != null ? a.speakingFlags : (a.speaking ? 1 : 0)) || 0;
         const was = (this.speaking.get(id) || 0) > 0;
         if (flags > 0) this.speaking.set(id, flags); else this.speaking.delete(id);
-        if (was !== flags > 0) this.send({ t: "speaking", userId: id, speaking: flags > 0, flags });
+        if (was !== (flags > 0)) this.send({ t: "speaking", userId: id, speaking: flags > 0, flags });
     }
 
     // ---------- сообщения ----------

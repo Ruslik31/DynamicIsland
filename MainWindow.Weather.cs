@@ -239,24 +239,25 @@ public partial class MainWindow
     {
         PlaceHint.SetVisible(PlaceQuery.Text.Length == 0);
         _searching?.Cancel();
+        _found = [];
+        _foundFor = "";
         bool enough = PlaceQuery.Text.Trim().Length >= ShortestQuery;
         if (enough) _placeSearch.Start(SearchPause);
-        else
-        {
-            _placeSearch.Cancel();
-            _found = [];
-        }
-        PlaceStatus.Text = enough && _found.Length == 0 ? "Ищу…" : "";
+        else _placeSearch.Cancel();
+        PlaceStatus.Text = enough ? "Ищу…" : "";
         ShowPlaces();
     }
 
     async void SearchPlaces()
     {
-        var searching = _searching = new CancellationTokenSource();
+        _searching?.Cancel();
+        using var searching = _searching = new CancellationTokenSource();
         try
         {
             string query = PlaceQuery.Text.Trim();
-            _found = await WeatherService.SearchAsync(query, searching.Token);
+            var results = await WeatherService.SearchAsync(query, searching.Token);
+            if (searching.IsCancellationRequested) return;
+            _found = results;
             _foundFor = query;
             PlaceStatus.Text = _found.Length == 0 ? "Ничего не нашлось" : "";
         }
@@ -266,9 +267,14 @@ public partial class MainWindow
         }
         catch (Exception ex)
         {
+            if (searching.IsCancellationRequested) return;
             if (ex is not (HttpRequestException or TaskCanceledException)) App.Log(ex);
             _found = [];
             PlaceStatus.Text = "Не получилось найти";
+        }
+        finally
+        {
+            if (ReferenceEquals(_searching, searching)) _searching = null;
         }
         ShowPlaces();
     }

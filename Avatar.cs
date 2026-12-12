@@ -11,36 +11,68 @@ static class AvatarImages
     const string AllowedHost = "cdn.discordapp.com";
     const int DecodeWidth = 128;
 
-    static readonly Dictionary<string, BitmapImage> Cache = [];
+    // UI thread only. A 128px square BGRA avatar uses about 64 KiB before WPF overhead.
+    const int Capacity = 128;
+    static readonly Dictionary<string, LinkedListNode<(string Url, BitmapImage Image)>> Cache = [];
+    static readonly LinkedList<(string Url, BitmapImage Image)> Recent = new();
 
-    public static ImageSource? Get(string? url, Action ready)
+    public static ImageSource? Get(string? url, Avatar owner)
     {
         if (url is null || !Uri.TryCreate(url, UriKind.Absolute, out Uri? uri)
             || uri.Scheme != Uri.UriSchemeHttps || uri.Host != AllowedHost) return null;
 
-        if (!Cache.TryGetValue(url, out BitmapImage? image))
+        if (Cache.TryGetValue(url, out var node))
+        {
+            Recent.Remove(node);
+            Recent.AddFirst(node);
+        }
+        else
         {
             try
             {
-                image = new BitmapImage();
-                image.BeginInit();
-                image.UriSource = uri;
-                image.DecodePixelWidth = DecodeWidth;
-                image.CacheOption = BitmapCacheOption.OnLoad;
-                image.EndInit();
+                var bitmap = new BitmapImage();
+                bitmap.BeginInit();
+                bitmap.UriSource = uri;
+                bitmap.DecodePixelWidth = DecodeWidth;
+                bitmap.CacheOption = BitmapCacheOption.OnLoad;
+                bitmap.EndInit();
+                node = Recent.AddFirst((url, bitmap));
+                Cache.Add(url, node);
+                if (Cache.Count > Capacity)
+                {
+                    Cache.Remove(Recent.Last!.Value.Url);
+                    Recent.RemoveLast();
+                }
             }
-            catch (Exception ex)
-            {
-                App.Log(ex);
-                return null;
-            }
-            Cache[url] = image;
-            image.DownloadFailed += (_, _) => Cache.Remove(url);
+            catch (Exception ex) { App.Log(ex); return null; }
         }
 
+        var image = node.Value.Image;
         if (!image.IsDownloading) return image.PixelWidth > 0 ? image : null;
-        image.DownloadCompleted += (_, _) => ready();
+        var target = new WeakReference<Avatar>(owner);
+        image.DownloadCompleted += Completed;
+        image.DownloadFailed += Failed;
         return null;
+
+        void Detach()
+        {
+            image.DownloadCompleted -= Completed;
+            image.DownloadFailed -= Failed;
+        }
+
+        void Completed(object? sender, EventArgs e)
+        {
+            Detach();
+            if (target.TryGetTarget(out var avatar) && avatar.Source == url) avatar.Show(image);
+        }
+
+        void Failed(object? sender, ExceptionEventArgs e)
+        {
+            Detach();
+            if (node.List is null) return;
+            Recent.Remove(node);
+            Cache.Remove(url);
+        }
     }
 }
 
@@ -143,10 +175,10 @@ public sealed class Avatar : FrameworkElement
 
     void Load()
     {
-        Show(AvatarImages.Get(Source, () => Dispatcher.BeginInvoke(() => Show(AvatarImages.Get(Source, () => { })))));
+        Show(AvatarImages.Get(Source, this));
     }
 
-    void Show(ImageSource? image)
+    internal void Show(ImageSource? image)
     {
         // кисть на эллипсе сглаживает край круга, а вырез клипом оставлял бы лесенку
         _picture = image is null ? null : new ImageBrush(image) { Stretch = Stretch.UniformToFill };

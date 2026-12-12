@@ -328,7 +328,20 @@ public partial class MainWindow : Window
         Application.Current.Exit += (_, _) =>
         {
             SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
-            _network.Dispose();
+            _ticker.Stop();
+            _updateCheckTimer.Stop();
+            _placeSearch.Cancel();
+            _searching?.Cancel();
+            _shapeLoop.Stop();
+            _eqLoop.Stop();
+            _seekLoop.Stop();
+            _partLoop.Stop();
+            Safely(_media.Dispose);
+            Safely(_network.Dispose);
+            Safely(_weather.Dispose);
+            Safely(_lyrics.Dispose);
+            Safely(_spectrum.Dispose);
+            Safely(_audio.Dispose);
         };
         UpdateClock();
         UpdateSwitches(false);
@@ -357,8 +370,10 @@ public partial class MainWindow : Window
 
         try { await _media.StartAsync(); }
         catch (Exception ex) { App.Log(ex); }
+        if (Dispatcher.HasShutdownStarted) return;
         try { await _network.StartAsync(); }
         catch (Exception ex) { App.Log(ex); }
+        if (Dispatcher.HasShutdownStarted) return;
         _obs.Start();
         StartDiscord();
         StartUpdateChecks();
@@ -463,6 +478,11 @@ public partial class MainWindow : Window
     void OnTick()
     {
         _ticks++;
+        if (App.Preview)
+        {
+            if (_ticks % ClockUpdateTicks == 0) UpdateVoiceTime();
+            return;
+        }
         Safely(PollVolume);
         if (_ticks % HeadsetReadTicks == 1) Safely(() => ReadHeadset(_audio.Device));
         Safely(() => UpdateLyric());
@@ -592,8 +612,11 @@ public partial class MainWindow : Window
         }
         else SwitchView(_views[target], MenuDirection(previous, target));
         SwitchBackdrop(target);
-        if (target == View.Place) BeginTyping();
-        else if (previous == View.Place) EndTyping();
+        if (!App.Preview)
+        {
+            if (target == View.Place) BeginTyping();
+            else if (previous == View.Place) EndTyping();
+        }
         MoveMediaSpot(previous, target, to);
         UpdateTargets();
     }

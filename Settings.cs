@@ -440,10 +440,13 @@ static class Settings
 
     static LyricSource Known(LyricSource sources) => (sources & LyricSource.All) == 0 ? LyricSource.Usual : sources & LyricSource.All;
 
-    static Place? ReadPlace() =>
-        Read<string[]>(nameof(Place), []) is [var name, var region, var latitude, var longitude]
+    static Place? ReadPlace() => ParsePlace(Read<string[]>(nameof(Place), []));
+
+    internal static Place? ParsePlace(string[] fields) =>
+        fields is [var name, var region, var latitude, var longitude]
         && double.TryParse(latitude, NumberStyles.Float, CultureInfo.InvariantCulture, out double lat)
         && double.TryParse(longitude, NumberStyles.Float, CultureInfo.InvariantCulture, out double lon)
+        && lat is >= -90 and <= 90 && lon is >= -180 and <= 180
             ? new Place(name, region, lat, lon) : null;
 
     static string Coordinate(double degrees) => degrees.ToString("R", CultureInfo.InvariantCulture);

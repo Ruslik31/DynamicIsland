@@ -8,6 +8,18 @@ var backup = exe + ".old";
 var incoming = exe + ".new";
 try
 {
+    Updater.VerifyDownload(10, 10, "sha256:abc", "sha256:ABC");
+    foreach (var (done, total, digest) in new[] { (0, 0, ""), (9, 10, ""), (10, 10, "sha256:bad") })
+    {
+        try
+        {
+            Updater.VerifyDownload(done, total, digest, "sha256:abc");
+            throw new Exception("Invalid update accepted");
+        }
+        catch (InvalidDataException) { }
+        catch (IOException) { }
+    }
+    Console.WriteLine("PASS: empty, incomplete and mismatched downloads rejected");
     File.WriteAllText(exe, "previous");
     File.WriteAllText(incoming, "candidate");
     File.WriteAllText(backup, "historic");
