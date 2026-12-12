@@ -27,17 +27,28 @@ public sealed class DiscordRpcClient : IDisposable
     private readonly CancellationTokenSource _cts = new();
     private Task? _worker;
     private readonly SemaphoreSlim _sendLock = new(1, 1);
-    private readonly Dictionary<string, TaskCompletionSource<JsonElement>> _pendingRequests = [];
+    private sealed record Pending(TaskCompletionSource<JsonElement> Completion, Action<JsonElement>? Apply);
+    private readonly Dictionary<string, Pending> _pendingRequests = [];
+    private volatile CancellationTokenSource? _session;
+    private readonly Func<CancellationToken, Task<NamedPipeClientStream?>> _connect = ConnectToAnyPipeAsync;
+
+    internal DiscordRpcClient(string directory, Func<CancellationToken, Task<NamedPipeClientStream?>> connect)
+        : this(directory) => _connect = connect;
+    private bool _awaitingRoster;
+    private long _selection;
+    private long _snapshot;
+    private long _settings;
+    private Task _subscriptions = Task.CompletedTask;
     private readonly Dictionary<string, string> _guildNames = [];
-    private readonly Dictionary<string, string> _guildIcons = [];
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> _guildIcons = new();
     private readonly Dictionary<string, string?> _guildAfkChannels = [];
     private readonly Dictionary<string, VoiceMember> _channelMembers = [];
     private readonly HashSet<string> _speakingUsers = [];
 
-    private NamedPipeClientStream? _pipe;
+    private volatile NamedPipeClientStream? _pipe;
     private bool _disposed;
-    private bool _selfMute;
-    private bool _selfDeaf;
+    private volatile bool _selfMute;
+    private volatile bool _selfDeaf;
     private string? _currentChannelId;
     private string? _currentChannelName;
     private string? _currentGuildId;
@@ -52,7 +63,8 @@ public sealed class DiscordRpcClient : IDisposable
         _tokenFilePath = Path.Combine(dir, "rpc_token.json");
     }
 
-    public bool IsConnected { get; private set; }
+    private volatile bool _connected;
+    public bool IsConnected { get => _connected; private set => _connected = value; }
     public DiscordUser? Me { get; private set; }
     public VoiceState Voice { get; private set; } = EmptyVoiceState;
     public bool InCall => Voice.Channel is not null;
@@ -88,7 +100,7 @@ public sealed class DiscordRpcClient : IDisposable
             NamedPipeClientStream? pipe = null;
             try
             {
-                pipe = await ConnectToAnyPipeAsync(ct).ConfigureAwait(false);
+                pipe = await _connect(ct).ConfigureAwait(false);
                 if (pipe is null)
                 {
                     await Task.Delay(2500, ct).ConfigureAwait(false);
@@ -96,6 +108,7 @@ public sealed class DiscordRpcClient : IDisposable
                 }
 
                 ct.ThrowIfCancellationRequested();
+                _session = CancellationTokenSource.CreateLinkedTokenSource(ct);
                 _pipe = pipe;
                 await RunSessionAsync(pipe, ct).ConfigureAwait(false);
             }
@@ -159,26 +172,31 @@ public sealed class DiscordRpcClient : IDisposable
 
     private void CleanupSession()
     {
+        bool linked = IsConnected;
+        _session?.Cancel();
+        _session?.Dispose();
+        _session = null;
+        _subscriptions = Task.CompletedTask;
         IsConnected = false;
+        Me = null;
+        _selfMute = _selfDeaf = false;
         _pipe = null;
-        _channelMembers.Clear();
-        _speakingUsers.Clear();
-        _currentChannelId = null;
-        _currentChannelName = null;
-        _currentGuildId = null;
-        _currentGuildName = null;
+        ResetChannel(null, null);
+        _guildNames.Clear();
+        _guildIcons.Clear();
+        _guildAfkChannels.Clear();
         Voice = EmptyVoiceState;
 
         lock (_pendingRequests)
         {
             foreach (var tcs in _pendingRequests.Values)
             {
-                tcs.TrySetCanceled();
+                tcs.Completion.TrySetCanceled();
             }
             _pendingRequests.Clear();
         }
 
-        Disconnected?.Invoke();
+        if (linked) Disconnected?.Invoke();
     }
 
     // ---------- фрейминг Discord IPC (длина + opcode) ----------
@@ -186,7 +204,8 @@ public sealed class DiscordRpcClient : IDisposable
     private async Task SendFrameAsync(int opcode, string json, CancellationToken ct)
     {
         NamedPipeClientStream? pipe = _pipe;
-        if (pipe is null || !pipe.IsConnected) return;
+        ct.ThrowIfCancellationRequested();
+        if (pipe is null || !pipe.IsConnected) throw new IOException("Discord IPC disconnected");
 
         byte[] payload = Encoding.UTF8.GetBytes(json);
         byte[] buffer = new byte[8 + payload.Length];
@@ -206,15 +225,15 @@ public sealed class DiscordRpcClient : IDisposable
         }
     }
 
-    private async Task<JsonElement?> SendCommandAsync(string cmd, object? args = null, CancellationToken ct = default)
+    private async Task<JsonElement?> SendCommandAsync(string cmd, object? args = null, CancellationToken ct = default, Action<JsonElement>? apply = null)
     {
-        if (_cts.IsCancellationRequested) return null;
+        if (_cts.IsCancellationRequested || ct.IsCancellationRequested || _pipe is null) return null;
         string nonce = Guid.NewGuid().ToString("N");
         var tcs = new TaskCompletionSource<JsonElement>(TaskCreationOptions.RunContinuationsAsynchronously);
 
         lock (_pendingRequests)
         {
-            _pendingRequests[nonce] = tcs;
+            _pendingRequests[nonce] = new(tcs, apply);
         }
 
         var req = new JsonObject
@@ -269,7 +288,9 @@ public sealed class DiscordRpcClient : IDisposable
             await ReadExactBytesAsync(pipe, payload, ct).ConfigureAwait(false);
             string json = Encoding.UTF8.GetString(payload);
 
-            _ = Task.Run(() => HandleIncomingJson(opcode, json), ct);
+            // Dispatch and apply query results in wire order. Never await another
+            // RPC response on this reader: the next frame may be that response.
+            HandleIncomingJson(opcode, json);
         }
     }
 
@@ -300,14 +321,20 @@ public sealed class DiscordRpcClient : IDisposable
                 string? nonce = nonceElem.GetString();
                 if (!string.IsNullOrEmpty(nonce))
                 {
-                    TaskCompletionSource<JsonElement>? tcs;
-                    lock (_pendingRequests)
+                    Pending? request;
+                    lock (_pendingRequests) _pendingRequests.Remove(nonce, out request);
+                    if (request is not null && !request.Completion.Task.IsCompleted)
                     {
-                        _pendingRequests.TryGetValue(nonce, out tcs);
-                    }
-                    if (tcs is not null)
-                    {
-                        tcs.TrySetResult(root.Clone());
+                        try
+                        {
+                            request.Apply?.Invoke(root);
+                            request.Completion.TrySetResult(root.Clone());
+                        }
+                        catch (Exception ex)
+                        {
+                            request.Completion.TrySetException(ex);
+                            throw;
+                        }
                     }
                 }
             }
@@ -345,10 +372,14 @@ public sealed class DiscordRpcClient : IDisposable
             SelfChanged?.Invoke(Me);
         }
 
-        _ = Task.Run(AuthenticateAndInitAsync, _cts.Token);
+        if (_session is { } session)
+        {
+            var ct = session.Token;
+            _ = Task.Run(() => AuthenticateAndInitAsync(ct), ct);
+        }
     }
 
-    private async Task AuthenticateAndInitAsync()
+    private async Task AuthenticateAndInitAsync(CancellationToken ct)
     {
         try
         {
@@ -357,7 +388,7 @@ public sealed class DiscordRpcClient : IDisposable
 
             if (!string.IsNullOrEmpty(token))
             {
-                authenticated = await TryAuthenticateWithTokenAsync(token).ConfigureAwait(false);
+                authenticated = await TryAuthenticateWithTokenAsync(token, ct).ConfigureAwait(false);
             }
 
             if (!authenticated)
@@ -366,7 +397,7 @@ public sealed class DiscordRpcClient : IDisposable
                 {
                     client_id = StreamkitClientId,
                     scopes = RequiredScopes
-                }).ConfigureAwait(false);
+                }, ct).ConfigureAwait(false);
 
                 if (authResp is { } resp && resp.TryGetProperty("data", out var authData) && authData.TryGetProperty("code", out var codeElem))
                 {
@@ -376,8 +407,9 @@ public sealed class DiscordRpcClient : IDisposable
                         token = await ExchangeCodeForTokenAsync(code).ConfigureAwait(false);
                         if (!string.IsNullOrEmpty(token))
                         {
+                            ct.ThrowIfCancellationRequested();
                             SaveCachedToken(token);
-                            authenticated = await TryAuthenticateWithTokenAsync(token).ConfigureAwait(false);
+                            authenticated = await TryAuthenticateWithTokenAsync(token, ct).ConfigureAwait(false);
                         }
                     }
                 }
@@ -385,14 +417,10 @@ public sealed class DiscordRpcClient : IDisposable
 
             if (authenticated)
             {
-                IsConnected = true;
-                if (Me is not null) Connected?.Invoke(Me);
-
-                await SubscribeEventAsync("VOICE_CHANNEL_SELECT").ConfigureAwait(false);
-                await SubscribeEventAsync("VOICE_SETTINGS_UPDATE").ConfigureAwait(false);
-
-                await QueryVoiceSettingsAsync().ConfigureAwait(false);
-                await QueryCurrentVoiceChannelAsync().ConfigureAwait(false);
+                await ChangeSubscriptionAsync("SUBSCRIBE", "VOICE_CHANNEL_SELECT", null, ct).ConfigureAwait(false);
+                await ChangeSubscriptionAsync("SUBSCRIBE", "VOICE_SETTINGS_UPDATE", null, ct).ConfigureAwait(false);
+                await QueryVoiceSettingsAsync(ct).ConfigureAwait(false);
+                await QueryCurrentVoiceChannelAsync(ct).ConfigureAwait(false);
             }
         }
         catch (Exception ex)
@@ -401,11 +429,12 @@ public sealed class DiscordRpcClient : IDisposable
         }
     }
 
-    private async Task<bool> TryAuthenticateWithTokenAsync(string token)
+    private async Task<bool> TryAuthenticateWithTokenAsync(string token, CancellationToken ct)
     {
-        var resp = await SendCommandAsync("AUTHENTICATE", new { access_token = token }).ConfigureAwait(false);
-        if (resp is { } r && r.TryGetProperty("data", out var data) && data.TryGetProperty("user", out var userElem))
+        bool authenticated = false;
+        await SendCommandAsync("AUTHENTICATE", new { access_token = token }, ct, root =>
         {
+            if (!root.TryGetProperty("data", out var data) || !data.TryGetProperty("user", out var userElem)) return;
             string id = userElem.GetProperty("id").GetString() ?? "";
             string name = userElem.TryGetProperty("global_name", out var gn) && gn.ValueKind == JsonValueKind.String && !string.IsNullOrEmpty(gn.GetString())
                 ? gn.GetString()!
@@ -413,9 +442,10 @@ public sealed class DiscordRpcClient : IDisposable
             string? avatarHash = userElem.TryGetProperty("avatar", out var av) && av.ValueKind == JsonValueKind.String ? av.GetString() : null;
             Me = new DiscordUser(id, name, AvatarUrl(id, avatarHash));
             SelfChanged?.Invoke(Me);
-            return true;
-        }
-        return false;
+            authenticated = IsConnected = true;
+            Connected?.Invoke(Me);
+        }).ConfigureAwait(false);
+        return authenticated;
     }
 
     private static async Task<string?> ExchangeCodeForTokenAsync(string code)
@@ -463,39 +493,30 @@ public sealed class DiscordRpcClient : IDisposable
         catch { /* пусто */ }
     }
 
-    private async Task SubscribeEventAsync(string eventName, object? args = null)
+    private Task ChangeSubscriptionAsync(string command, string eventName, object? args, CancellationToken ct)
     {
         var req = new JsonObject
         {
-            ["cmd"] = "SUBSCRIBE",
+            ["cmd"] = command,
             ["evt"] = eventName,
             ["nonce"] = Guid.NewGuid().ToString("N")
         };
         if (args is not null) req["args"] = JsonSerializer.SerializeToNode(args);
-        await SendFrameAsync(1, req.ToJsonString(), CancellationToken.None).ConfigureAwait(false);
+        return SendFrameAsync(1, req.ToJsonString(), ct);
     }
-
-    private async Task UnsubscribeEventAsync(string eventName, object? args = null)
-    {
-        var req = new JsonObject
-        {
-            ["cmd"] = "UNSUBSCRIBE",
-            ["evt"] = eventName,
-            ["nonce"] = Guid.NewGuid().ToString("N")
-        };
-        if (args is not null) req["args"] = JsonSerializer.SerializeToNode(args);
-        await SendFrameAsync(1, req.ToJsonString(), CancellationToken.None).ConfigureAwait(false);
-    }
-
-    // ---------- обработка событий DISPATCH ----------
 
     private void HandleDispatchEvent(string? evt, JsonElement root)
     {
         if (!root.TryGetProperty("data", out JsonElement data)) return;
 
+        if (evt != "VOICE_CHANNEL_SELECT" && evt != "VOICE_SETTINGS_UPDATE" &&
+            (_currentChannelId is null || (data.TryGetProperty("channel_id", out var source)
+                && source.ValueKind == JsonValueKind.String && source.GetString() != _currentChannelId))) return;
+
         switch (evt)
         {
             case "VOICE_SETTINGS_UPDATE":
+                Interlocked.Increment(ref _settings);
                 UpdateVoiceSettings(data);
                 break;
 
@@ -513,25 +534,12 @@ public sealed class DiscordRpcClient : IDisposable
                 break;
 
             case "SPEAKING_START":
-                if (data.TryGetProperty("user_id", out var suId))
-                {
-                    string id = suId.ValueKind == JsonValueKind.String ? (suId.GetString() ?? "") : suId.ToString();
-                    if (!string.IsNullOrEmpty(id) && _speakingUsers.Add(id))
-                    {
-                        SpeakingChanged?.Invoke(id, true);
-                    }
-                }
-                break;
-
             case "SPEAKING_STOP":
-                if (data.TryGetProperty("user_id", out var euId))
-                {
-                    string id = euId.ValueKind == JsonValueKind.String ? (euId.GetString() ?? "") : euId.ToString();
-                    if (!string.IsNullOrEmpty(id) && _speakingUsers.Remove(id))
-                    {
-                        SpeakingChanged?.Invoke(id, false);
-                    }
-                }
+                if (!data.TryGetProperty("user_id", out var userId)) return;
+                string id = userId.ToString();
+                bool speaking = evt == "SPEAKING_START";
+                if (id.Length > 0 && (speaking ? _speakingUsers.Add(id) : _speakingUsers.Remove(id)))
+                    SpeakingChanged?.Invoke(id, speaking);
                 break;
         }
     }
@@ -543,171 +551,128 @@ public sealed class DiscordRpcClient : IDisposable
         BroadcastVoiceState();
     }
 
-    private async Task QueryVoiceSettingsAsync()
+    private Task QueryVoiceSettingsAsync(CancellationToken ct)
     {
-        var resp = await SendCommandAsync("GET_VOICE_SETTINGS").ConfigureAwait(false);
-        if (resp is { } r && r.TryGetProperty("data", out var data))
+        long version = Interlocked.Increment(ref _settings);
+        return SendCommandAsync("GET_VOICE_SETTINGS", ct: ct, apply: root =>
         {
-            UpdateVoiceSettings(data);
+            if (version == Volatile.Read(ref _settings) && root.TryGetProperty("data", out var data))
+                UpdateVoiceSettings(data);
+        });
+    }
+
+    private static string? ReadString(JsonElement data, string key) =>
+        data.TryGetProperty(key, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+
+    private void ResetChannel(string? channel, string? guild)
+    {
+        Interlocked.Increment(ref _selection);
+        _awaitingRoster = channel is not null;
+        _currentChannelId = channel;
+        _currentChannelName = null;
+        _currentChannelType = 2;
+        _currentGuildId = guild;
+        _currentGuildName = guild is null ? null : _guildNames.GetValueOrDefault(guild);
+        _channelMembers.Clear();
+        _speakingUsers.Clear();
+    }
+
+    private void SelectChannel(string? id, string? guild)
+    {
+        var old = _currentChannelId;
+        ResetChannel(id, guild);
+        if (_session is { } session)
+            _subscriptions = SwitchSubscriptionsAsync(_subscriptions, old, id, session.Token);
+    }
+
+    private static readonly string[] ChannelEvents =
+        ["VOICE_STATE_CREATE", "VOICE_STATE_UPDATE", "VOICE_STATE_DELETE", "SPEAKING_START", "SPEAKING_STOP"];
+
+    private async Task SwitchSubscriptionsAsync(Task previous, string? old, string? next, CancellationToken ct)
+    {
+        try
+        {
+            await previous.ConfigureAwait(false);
+            if (old is not null)
+                foreach (string evt in ChannelEvents)
+                    await ChangeSubscriptionAsync("UNSUBSCRIBE", evt, new { channel_id = old }, ct).ConfigureAwait(false);
+            if (next is not null)
+                foreach (string evt in ChannelEvents)
+                    await ChangeSubscriptionAsync("SUBSCRIBE", evt, new { channel_id = next }, ct).ConfigureAwait(false);
         }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+        catch (Exception ex) { Log(ex); }
     }
 
     private void HandleVoiceChannelSelect(JsonElement data)
     {
-        string? channelId = data.TryGetProperty("channel_id", out var ch) && ch.ValueKind == JsonValueKind.String
-            ? ch.GetString()
-            : null;
-
-        string? guildId = data.TryGetProperty("guild_id", out var g) && g.ValueKind == JsonValueKind.String
-            ? g.GetString()
-            : null;
-
-        if (channelId == _currentChannelId && !string.IsNullOrEmpty(channelId)) return;
-
-        string? oldChannelId = _currentChannelId;
-
-        if (string.IsNullOrEmpty(channelId))
+        string? id = ReadString(data, "channel_id");
+        if (id == _currentChannelId)
         {
-            _currentChannelId = null;
-            _currentChannelName = null;
-            _currentGuildId = null;
-            _currentGuildName = null;
-            _channelMembers.Clear();
-            _speakingUsers.Clear();
+            if (_awaitingRoster && _session is { } current) _ = QueryCurrentVoiceChannelAsync(current.Token, id);
+            return;
+        }
+        SelectChannel(id, id is null ? null : ReadString(data, "guild_id"));
+        BroadcastVoiceState();
+        if (id is not null && _session is { } session) _ = QueryCurrentVoiceChannelAsync(session.Token, id);
+    }
 
-            if (!string.IsNullOrEmpty(oldChannelId))
+    private Task QueryCurrentVoiceChannelAsync(CancellationToken ct, string? expected = null)
+    {
+        long selection = Volatile.Read(ref _selection);
+        long request = Interlocked.Increment(ref _snapshot);
+        return SendCommandAsync("GET_SELECTED_VOICE_CHANNEL", ct: ct, apply: root =>
+        {
+            if (selection != Volatile.Read(ref _selection) || request != Volatile.Read(ref _snapshot)
+                || !root.TryGetProperty("data", out var data)) return;
+            if (data.ValueKind == JsonValueKind.Null && expected is null)
             {
-                _ = UnsubscribeChannelEventsAsync(oldChannelId);
+                SelectChannel(null, null);
+                BroadcastVoiceState();
             }
+            else if (data.ValueKind == JsonValueKind.Object && (expected is null || expected == ReadString(data, "id")))
+                ParseChannelSnapshot(data);
+        });
+    }
 
+    private void LoadGuild(string guildId, CancellationToken ct)
+    {
+        if (_guildNames.ContainsKey(guildId)) return;
+        _ = SendCommandAsync("GET_GUILD", new { guild_id = guildId }, ct, root =>
+        {
+            if (!root.TryGetProperty("data", out var data) || data.ValueKind != JsonValueKind.Object) return;
+            if (ReadString(data, "name") is { } name) _guildNames[guildId] = name;
+            if (ReadString(data, "icon_url") is { } icon) _guildIcons[guildId] = icon;
+            if (data.TryGetProperty("afk_channel_id", out _)) _guildAfkChannels[guildId] = ReadString(data, "afk_channel_id");
+            if (_currentGuildId != guildId) return;
+            _currentGuildName = _guildNames.GetValueOrDefault(guildId);
             BroadcastVoiceState();
-            return;
-        }
-
-        if (!string.IsNullOrEmpty(oldChannelId) && oldChannelId != channelId)
-        {
-            _ = UnsubscribeChannelEventsAsync(oldChannelId);
-        }
-
-        _currentChannelId = channelId;
-        _currentGuildId = guildId;
-        _ = FetchChannelDetailsAsync(channelId, guildId);
+        });
     }
 
-    private async Task QueryCurrentVoiceChannelAsync()
-    {
-        var resp = await SendCommandAsync("GET_SELECTED_VOICE_CHANNEL").ConfigureAwait(false);
-        if (resp is { } r && r.TryGetProperty("data", out var data) && data.ValueKind == JsonValueKind.Object)
-        {
-            ParseChannelSnapshot(data);
-            if (!string.IsNullOrEmpty(_currentChannelId))
-            {
-                if (!string.IsNullOrEmpty(_currentGuildId))
-                {
-                    await EnsureGuildNameAsync(_currentGuildId).ConfigureAwait(false);
-                }
-                await SubscribeChannelEventsAsync(_currentChannelId).ConfigureAwait(false);
-            }
-        }
-    }
-
-    private async Task FetchChannelDetailsAsync(string channelId, string? guildId)
-    {
-        if (!string.IsNullOrEmpty(guildId))
-        {
-            await EnsureGuildNameAsync(guildId).ConfigureAwait(false);
-        }
-
-        var resp = await SendCommandAsync("GET_SELECTED_VOICE_CHANNEL").ConfigureAwait(false);
-        if (resp is { } r && r.TryGetProperty("data", out var data) && data.ValueKind == JsonValueKind.Object)
-        {
-            ParseChannelSnapshot(data);
-        }
-
-        await SubscribeChannelEventsAsync(channelId).ConfigureAwait(false);
-    }
-
-    private async Task EnsureGuildNameAsync(string guildId)
-    {
-        if (_guildNames.ContainsKey(guildId))
-        {
-            _currentGuildName = _guildNames[guildId];
-            return;
-        }
-
-        var resp = await SendCommandAsync("GET_GUILD", new { guild_id = guildId }).ConfigureAwait(false);
-        if (resp is { } r && r.TryGetProperty("data", out var data) && data.TryGetProperty("name", out var nameElem))
-        {
-            string gName = nameElem.GetString() ?? "";
-            _guildNames[guildId] = gName;
-            _currentGuildName = gName;
-        }
-        if (resp is { } rr && rr.TryGetProperty("data", out var iconData)
-            && iconData.TryGetProperty("icon_url", out var iconElem) && iconElem.ValueKind == JsonValueKind.String)
-        {
-            _guildIcons[guildId] = iconElem.GetString() ?? "";
-        }
-        if (resp is { } afkResponse && afkResponse.TryGetProperty("data", out var afkData)
-            && afkData.TryGetProperty("afk_channel_id", out var afkChannel)
-            && afkChannel.ValueKind is JsonValueKind.String or JsonValueKind.Null)
-        {
-            _guildAfkChannels[guildId] = afkChannel.GetString();
-        }
-    }
-
-    /// <summary>URL иконки сервера (CDN Discord), если гильдия уже запрашивалась и иконка у неё есть.</summary>
     public string? GuildIconUrl(string? guildId) =>
         !string.IsNullOrEmpty(guildId) && _guildIcons.TryGetValue(guildId, out string? url) && url.Length > 0 ? url : null;
 
-    private async Task SubscribeChannelEventsAsync(string channelId)
-    {
-        var args = new { channel_id = channelId };
-        await SubscribeEventAsync("VOICE_STATE_CREATE", args).ConfigureAwait(false);
-        await SubscribeEventAsync("VOICE_STATE_UPDATE", args).ConfigureAwait(false);
-        await SubscribeEventAsync("VOICE_STATE_DELETE", args).ConfigureAwait(false);
-        await SubscribeEventAsync("SPEAKING_START", args).ConfigureAwait(false);
-        await SubscribeEventAsync("SPEAKING_STOP", args).ConfigureAwait(false);
-    }
-
-    private async Task UnsubscribeChannelEventsAsync(string channelId)
-    {
-        var args = new { channel_id = channelId };
-        await UnsubscribeEventAsync("VOICE_STATE_CREATE", args).ConfigureAwait(false);
-        await UnsubscribeEventAsync("VOICE_STATE_UPDATE", args).ConfigureAwait(false);
-        await UnsubscribeEventAsync("VOICE_STATE_DELETE", args).ConfigureAwait(false);
-        await UnsubscribeEventAsync("SPEAKING_START", args).ConfigureAwait(false);
-        await UnsubscribeEventAsync("SPEAKING_STOP", args).ConfigureAwait(false);
-    }
-
     private void ParseChannelSnapshot(JsonElement data)
     {
-        _currentChannelId = data.GetProperty("id").GetString();
-        _currentChannelName = data.TryGetProperty("name", out var n) ? n.GetString() ?? "" : "";
+        if (ReadString(data, "id") is not { Length: > 0 } id) return;
+        string? guild = ReadString(data, "guild_id");
+        if (id != _currentChannelId) SelectChannel(id, guild);
+        _currentChannelName = ReadString(data, "name") ?? "";
         _currentChannelType = data.TryGetProperty("type", out var t) ? t.GetInt32() : 2;
-
-        if (data.TryGetProperty("guild_id", out var g) && g.ValueKind == JsonValueKind.String)
-        {
-            _currentGuildId = g.GetString();
-            if (!string.IsNullOrEmpty(_currentGuildId) && _guildNames.TryGetValue(_currentGuildId, out var gn))
-            {
-                _currentGuildName = gn;
-            }
-        }
+        _currentGuildId = guild;
+        _currentGuildName = guild is null ? null : _guildNames.GetValueOrDefault(guild);
 
         _channelMembers.Clear();
-        if (data.TryGetProperty("voice_states", out var vsList) && vsList.ValueKind == JsonValueKind.Array)
+        if (data.TryGetProperty("voice_states", out var states) && states.ValueKind == JsonValueKind.Array)
         {
-            foreach (var vs in vsList.EnumerateArray())
-            {
-                var member = ParseVoiceMember(vs);
-                if (member is not null)
-                {
-                    _channelMembers[member.Id] = member;
-                }
-            }
+            foreach (var state in states.EnumerateArray())
+                if (ParseVoiceMember(state) is { } member) _channelMembers[member.Id] = member;
         }
-
+        _awaitingRoster = false;
+        _speakingUsers.IntersectWith(_channelMembers.Keys);
         BroadcastVoiceState();
+        if (guild is not null && _session is { } session) LoadGuild(guild, session.Token);
     }
 
     private void HandleVoiceStateUpsert(JsonElement data)
@@ -817,8 +782,12 @@ public sealed class DiscordRpcClient : IDisposable
             );
         }
 
-        var members = _channelMembers.Values.OrderByDescending(m => m.Self).ToList();
-        Voice = new VoiceState(ch, members, _selfMute, _selfDeaf);
+        var members = _channelMembers.Values.Select(member =>
+        {
+            bool speaking = _speakingUsers.Contains(member.Id);
+            return member.Speaking == speaking ? member : member with { Speaking = speaking };
+        }).OrderByDescending(m => m.Self).ToList();
+        Voice = new VoiceState(ch, members, _selfMute, _selfDeaf) { AwaitingRoster = _awaitingRoster };
         VoiceChanged?.Invoke(Voice);
     }
 
@@ -878,8 +847,12 @@ public sealed class DiscordRpcClient : IDisposable
 
     public bool RequestSnapshot()
     {
-        _ = QueryVoiceSettingsAsync();
-        _ = QueryCurrentVoiceChannelAsync();
+        if (!IsConnected || _session is not { } session) return false;
+        CancellationToken ct;
+        try { ct = session.Token; }
+        catch (ObjectDisposedException) { return false; }
+        _ = QueryVoiceSettingsAsync(ct);
+        _ = QueryCurrentVoiceChannelAsync(ct);
         return true;
     }
 

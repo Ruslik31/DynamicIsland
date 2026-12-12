@@ -5,7 +5,7 @@ using Connectivity = Windows.Networking.Connectivity.NetworkInformation;
 
 namespace DynamicIsland;
 
-sealed class NetworkService
+sealed class NetworkService : IDisposable
 {
     public enum Link { None, Wifi, Wired, Mobile }
 
@@ -23,7 +23,7 @@ sealed class NetworkService
     readonly Dispatcher _ui;
     readonly DelayedAction _settle;
     State _state;
-    bool _reading;
+    bool _reading, _disposed, _listening;
 
     public NetworkService(Dispatcher ui)
     {
@@ -36,11 +36,29 @@ sealed class NetworkService
     public async Task StartAsync()
     {
         _state = await Task.Run(ReadState) ?? Unread;
-        Connectivity.NetworkStatusChanged += _ => ScheduleRefresh();
-        NetworkChange.NetworkAddressChanged += (_, _) => ScheduleRefresh();
+        if (_disposed || _listening) return;
+        _listening = true;
+        Connectivity.NetworkStatusChanged += OnNetworkStatus;
+        NetworkChange.NetworkAddressChanged += OnAddressChanged;
     }
 
-    void ScheduleRefresh() => _ui.InvokeAsync(() => _settle.Start(SettleTime));
+    void OnNetworkStatus(object sender) => ScheduleRefresh();
+    void OnAddressChanged(object? sender, EventArgs args) => ScheduleRefresh();
+
+    void ScheduleRefresh() => _ui.InvokeAsync(() =>
+    {
+        if (!_disposed) _settle.Start(SettleTime);
+    });
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        _settle.Cancel();
+        if (!_listening) return;
+        Connectivity.NetworkStatusChanged -= OnNetworkStatus;
+        NetworkChange.NetworkAddressChanged -= OnAddressChanged;
+    }
 
     async Task RefreshAsync()
     {
@@ -55,7 +73,7 @@ sealed class NetworkService
         try { read = await Task.Run(ReadState); }
         finally { _reading = false; }
 
-        if (read is not { } now || now == _state) return;
+        if (_disposed || read is not { } now || now == _state) return;
         State was = _state;
         _state = now;
         Changed?.Invoke(was, now);

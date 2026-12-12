@@ -107,7 +107,7 @@ public partial class MainWindow : Window
     readonly Updater _updater = new();
     readonly Stopwatch _clock = Stopwatch.StartNew();
     readonly DispatcherTimer _ticker = new() { Interval = TickInterval };
-    readonly DispatcherTimer _updateCheckTimer = new() { Interval = TimeSpan.FromHours(2) };
+    readonly DispatcherTimer _updateCheckTimer = new() { Interval = TimeSpan.FromSeconds(5) };
     readonly DelayedAction _transientTimeout, _collapseTimeout, _awayTimeout;
     double _shrinkGraceUntil;
     readonly View? _forcedView;
@@ -190,7 +190,7 @@ public partial class MainWindow : Window
         _lyricBlock = LyricA;
         _normalLyricBlock = NormalLyricA;
 
-        _forcedView = Enum.TryParse(Argument("--view"), true, out View forced) ? forced : null;
+        _forcedView = App.Preview ? View.VoiceBig : Enum.TryParse(Argument("--view"), true, out View forced) ? forced : null;
         _forcedTimerSeconds = double.TryParse(Argument("--timer"), NumberStyles.Float, CultureInfo.InvariantCulture, out double seconds) ? seconds : 0;
         _forcedHeadsetCharge = int.TryParse(Argument("--headset"), out int charge) ? Math.Clamp(charge, 0, 100) : Headset.Unknown;
 
@@ -281,7 +281,7 @@ public partial class MainWindow : Window
         base.OnSourceInitialized(e);
         _hwnd = new WindowInteropHelper(this).Handle;
         Native.HideFromTaskSwitcher(_hwnd);
-        if (Native.RegisterShellHook(_hwnd)) HwndSource.FromHwnd(_hwnd).AddHook(OnShellMessage);
+        if (!App.Preview && Native.RegisterShellHook(_hwnd)) HwndSource.FromHwnd(_hwnd).AddHook(OnShellMessage);
     }
 
     protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi)
@@ -324,7 +324,12 @@ public partial class MainWindow : Window
     async void OnLoaded(object sender, RoutedEventArgs e)
     {
         CenterOnScreen();
-        SystemEvents.DisplaySettingsChanged += (_, _) => Dispatcher.InvokeAsync(CenterOnScreen);
+        SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
+        Application.Current.Exit += (_, _) =>
+        {
+            SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
+            _network.Dispose();
+        };
         UpdateClock();
         UpdateSwitches(false);
         RefreshLookPage();
@@ -336,6 +341,14 @@ public partial class MainWindow : Window
         SyncGlass(false);
         PlayIntro();
         _ticker.Start();
+        if (App.Preview)
+        {
+            _discord.StartDemo(withMessage: false);
+            await Task.Delay(TimeSpan.FromSeconds(10));
+            bool shown = _view == View.VoiceBig && VoiceBigView.IsVisible && VoiceMembers.Children.Count > 0;
+            Application.Current.Shutdown(shown ? 0 : 1);
+            return;
+        }
         if (_forcedTimerSeconds > 0) StartTimer(TimeSpan.FromSeconds(_forcedTimerSeconds));
         if (_forcedView == View.Update) _ = _updater.CheckAsync();
         if (_forcedHeadsetCharge >= 0)
@@ -353,14 +366,12 @@ public partial class MainWindow : Window
 
     void StartUpdateChecks()
     {
-        _updateCheckTimer.Tick += async (_, _) => await CheckForUpdateSilentlyAsync();
-        _updateCheckTimer.Start();
-
-        _ = Task.Run(async () =>
+        _updateCheckTimer.Tick += async (_, _) =>
         {
-            await Task.Delay(5000);
-            await Dispatcher.InvokeAsync(CheckForUpdateSilentlyAsync);
-        });
+            _updateCheckTimer.Interval = TimeSpan.FromHours(2);
+            await CheckForUpdateSilentlyAsync();
+        };
+        _updateCheckTimer.Start();
     }
 
     async Task CheckForUpdateSilentlyAsync()
@@ -388,6 +399,8 @@ public partial class MainWindow : Window
             App.Log(ex);
         }
     }
+
+    void OnDisplaySettingsChanged(object? sender, EventArgs e) => Dispatcher.InvokeAsync(CenterOnScreen);
 
     void CenterOnScreen()
     {
@@ -497,7 +510,7 @@ public partial class MainWindow : Window
             _ => _transientView ?? (_updater.IsUpdating ? View.Loading
                 : ShowsVoice ? View.Voice : IsMediaActive ? View.Media : _obs.Recording ? View.Record : _countdown.IsActive ? View.Timer : View.Idle),
         };
-        if (!Settings.DiscordEnabled)
+        if (!App.Preview && !Settings.DiscordEnabled)
         {
             if (target is View.Voice or View.VoiceBig or View.Message)
                 target = IsMediaActive ? View.Media : _obs.Recording ? View.Record : _countdown.IsActive ? View.Timer : View.Idle;

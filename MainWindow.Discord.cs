@@ -131,14 +131,15 @@ public partial class MainWindow
 
     void SyncPluginRow()
     {
-        if (_discord.IsRpcConnected && PluginInstaller.Check() == PluginInstaller.Stage.NoBetterDiscord)
+        var stage = PluginInstaller.Check();
+        if (_discord.IsRpcConnected && stage == PluginInstaller.Stage.NoBetterDiscord)
         {
             DiscordPluginLabel.Text = "Плагин (BetterDiscord / Vesktop)";
             DiscordPluginState.Text = "не требуется";
             return;
         }
 
-        (DiscordPluginLabel.Text, DiscordPluginState.Text) = PluginInstaller.Check() switch
+        (DiscordPluginLabel.Text, DiscordPluginState.Text) = stage switch
         {
             PluginInstaller.Stage.NoBetterDiscord => ("Плагин (BetterDiscord / Vesktop)", "нет BetterDiscord"),
             PluginInstaller.Stage.Missing => ("Установить плагин", "(опционально)"),
@@ -418,6 +419,8 @@ public partial class MainWindow
 
             int now = (int)Math.Round((member.Volume ?? 100) / VolumeStepPercent) * VolumeStepPercent;
             int next = Math.Clamp(now + step * VolumeStepPercent, 0, 200);
+            // Accumulate rapid wheel ticks even before Discord acknowledges the first change.
+            row.Tag = member with { Volume = next };
             _discord.SetUserVolume(member.Id, next);
             if (_rowVolumes.TryGetValue(member.Id, out TextBlock? label))
             {

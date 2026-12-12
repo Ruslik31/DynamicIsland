@@ -37,6 +37,8 @@ sealed class ObsService
     TimeSpan _statusDuration;
     bool _connecting;
     int _ticks, _requests;
+    long _recordRevision;
+    bool _pollingRecord;
 
     public ObsService()
     {
@@ -88,7 +90,7 @@ sealed class ObsService
         _ticks++;
         if (IsReady)
         {
-            if (Recording) _ = RefreshRecordAsync();
+            if (Recording && !_pollingRecord) _ = PollRecordAsync();
             return;
         }
         if (_ticks % ConnectEveryTicks == 0) _ = ConnectAsync();
@@ -242,6 +244,7 @@ sealed class ObsService
                 OnRecordState(data.GetProperty("outputState").GetString(), data.TryGetProperty("outputPath", out JsonElement path) ? path.GetString() : null);
                 break;
             case "RecordFileChanged":
+                _recordRevision++;
                 _recordFile = data.TryGetProperty("newOutputPath", out JsonElement next) ? next.GetString() : null;
                 break;
             case "CurrentProgramSceneChanged":
@@ -254,8 +257,9 @@ sealed class ObsService
         }
     }
 
-    void OnRecordState(string? state, string? path)
+    internal void OnRecordState(string? state, string? path)
     {
+        _recordRevision++;
         switch (state)
         {
             case "OBS_WEBSOCKET_OUTPUT_STARTING":
@@ -291,19 +295,38 @@ sealed class ObsService
         if (Recording) _ = RefreshRecordAsync();
     }
 
-    async Task RefreshRecordAsync()
+    async Task PollRecordAsync()
     {
-        if (await RequestAsync("GetRecordStatus") is not { ValueKind: JsonValueKind.Object } status) return;
+        _pollingRecord = true;
+        try { await RefreshRecordAsync(); }
+        finally { _pollingRecord = false; }
+    }
+
+    Task RefreshRecordAsync() => RefreshRecordAsync(RequestAsync);
+
+    internal async Task RefreshRecordAsync(Func<string, Task<JsonElement?>> request)
+    {
+        // Events, disconnects and newer requests supersede every pending read.
+        long revision = ++_recordRevision;
+        if (await request("GetRecordStatus") is not { ValueKind: JsonValueKind.Object } status
+            || revision != _recordRevision) return;
         Recording = status.GetProperty("outputActive").GetBoolean();
         Paused = Recording && status.TryGetProperty("outputPaused", out JsonElement paused) && paused.GetBoolean();
         MarkStatus(Recording && status.TryGetProperty("outputDuration", out JsonElement ms) && ms.TryGetDouble(out double length)
             ? TimeSpan.FromMilliseconds(length)
             : TimeSpan.Zero);
-        if (!Recording) _recordFile = null;
-        else if (_recordFile == null && await RequestAsync("GetRecordDirectory") is { ValueKind: JsonValueKind.Object } folder
-            && folder.TryGetProperty("recordDirectory", out JsonElement directory) && directory.GetString() is { } path)
-            _recordFile = await Task.Run(() => FindNewestFile(path));
-        Bytes = Recording && _recordFile is { } file ? await Task.Run(() => MeasureFile(file)) : 0;
+
+        string? file = Recording ? _recordFile : null;
+        if (Recording && file is null && await request("GetRecordDirectory") is { ValueKind: JsonValueKind.Object } folder
+            && revision == _recordRevision && folder.TryGetProperty("recordDirectory", out JsonElement directory)
+            && directory.GetString() is { } path)
+            file = await Task.Run(() => FindNewestFile(path));
+
+        if (revision != _recordRevision) return;
+        long bytes = file is null ? 0 : await Task.Run(() => MeasureFile(file));
+        if (revision != _recordRevision) return;
+        _recordFile = file;
+        Bytes = bytes;
         Changed?.Invoke();
     }
 
@@ -357,7 +380,9 @@ sealed class ObsService
             _pending.Remove(id);
             return null;
         }
-        return await reply.Task;
+        try { return await reply.Task.WaitAsync(TimeSpan.FromSeconds(10)); }
+        catch (TimeoutException) { return null; }
+        finally { _pending.Remove(id); }
     }
 
     async Task SendAsync(ClientWebSocket socket, Op op, object data)
@@ -371,13 +396,15 @@ sealed class ObsService
     void Drop(ClientWebSocket socket)
     {
         if (_socket != socket) return;
+        _recordRevision++;
         _socket = null;
         bool refused = socket.CloseStatus == (WebSocketCloseStatus)AuthenticationFailed;
         _refusedPassword = refused ? _triedPassword : null;
         socket.Abort();
         socket.Dispose();
-        foreach (TaskCompletionSource<JsonElement?> reply in _pending.Values) reply.TrySetResult(null);
+        var pending = _pending.Values.ToArray();
         _pending.Clear();
+        foreach (var reply in pending) reply.TrySetResult(null);
         Recording = Paused = Busy = false;
         Bytes = 0;
         _recordFile = null;

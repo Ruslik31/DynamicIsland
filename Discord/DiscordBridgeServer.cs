@@ -282,10 +282,23 @@ public sealed class DiscordBridgeServer : IDisposable
         {
             switch (node["t"]?.GetValue<string>())
             {
-                case "self": SelfChanged?.Invoke(node["user"].Deserialize<DiscordUser>(Json)!); break;
-                case "voice": VoiceChanged?.Invoke(node.Deserialize<VoiceState>(Json)!); break;
+                case "self":
+                    if (node["user"].Deserialize<DiscordUser>(Json) is { Id.Length: > 0, Name: not null } user)
+                        SelfChanged?.Invoke(user);
+                    break;
+                case "voice":
+                    if (node.Deserialize<VoiceState>(Json) is { Members: not null } state &&
+                        (state.Channel is null or { Id.Length: > 0, Name: not null }) &&
+                        state.Members.All(m => m is { Id.Length: > 0, Name: not null }))
+                        VoiceChanged?.Invoke(state);
+                    break;
                 case "speaking": SpeakingChanged?.Invoke(node["userId"]!.GetValue<string>(), node["speaking"]!.GetValue<bool>()); break;
-                case "message": MessageReceived?.Invoke(node.Deserialize<ChatMessage>(Json)!); break;
+                case "message":
+                    if (node.Deserialize<ChatMessage>(Json) is
+                        { Author.Name: not null, ChannelId.Length: > 0, ChannelName: not null, Text: not null,
+                          Attachments: not null } message && message.Attachments.All(a => a is not null))
+                        MessageReceived?.Invoke(message);
+                    break;
                 case "dbg": DebugReceived?.Invoke(node); break;
                 case "ack": AckReceived?.Invoke(node); break;
             }

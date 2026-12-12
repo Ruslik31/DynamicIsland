@@ -11,7 +11,11 @@ public sealed record VoiceMember(
     double? Volume, bool LocalMute);
 
 public sealed record VoiceState(
-    VoiceChannel? Channel, IReadOnlyList<VoiceMember> Members, bool SelfMute, bool SelfDeaf);
+    VoiceChannel? Channel, IReadOnlyList<VoiceMember> Members, bool SelfMute, bool SelfDeaf)
+{
+    // A channel selection arrives before its initial member list.
+    internal bool AwaitingRoster { get; init; }
+}
 
 public sealed record MessageAuthor(string Id, string Name, string? Avatar, bool Bot);
 

@@ -17,7 +17,8 @@ static partial class PluginInstaller
 
     static string TargetPath => Path.Combine(PluginsFolder, FileName);
 
-    public static string BundledVersion => VersionOf(ReadBundled()) ?? "?";
+    static readonly Lazy<string> Bundled = new(ReadBundled);
+    public static string BundledVersion { get; } = VersionOf(Bundled.Value) ?? "?";
 
     public static Stage Check()
     {
@@ -25,7 +26,7 @@ static partial class PluginInstaller
         if (!File.Exists(TargetPath)) return Stage.Missing;
         try
         {
-            return string.Equals(Normalize(File.ReadAllText(TargetPath, Encoding.UTF8)), Normalize(ReadBundled()), StringComparison.Ordinal) ? Stage.Installed : Stage.Outdated;
+            return string.Equals(Normalize(File.ReadAllText(TargetPath, Encoding.UTF8)), Normalize(Bundled.Value), StringComparison.Ordinal) ? Stage.Installed : Stage.Outdated;
         }
         catch (Exception ex)
         {
@@ -40,7 +41,7 @@ static partial class PluginInstaller
         if (!Directory.Exists(PluginsFolder)) return false;
         try
         {
-            File.WriteAllText(TargetPath, ReadBundled(), new UTF8Encoding(false));
+            File.WriteAllText(TargetPath, Bundled.Value, new UTF8Encoding(false));
             return true;
         }
         catch (Exception ex)

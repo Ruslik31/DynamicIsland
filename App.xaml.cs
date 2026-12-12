@@ -11,9 +11,19 @@ public partial class App : Application
     static readonly TimeSpan PredecessorExitTimeout = TimeSpan.FromSeconds(10);
 
     Mutex? _mutex;
+    internal static bool Preview { get; private set; }
 
     protected override void OnStartup(StartupEventArgs e)
     {
+        Preview = e.Args.Contains("--preview");
+        if (Preview)
+        {
+            _mutex = new Mutex(true, InstanceName + ".Preview", out bool firstPreview);
+            if (!firstPreview) { Shutdown(); return; }
+            ShowIsland(e);
+            return;
+        }
+
         string currentExePath = Environment.ProcessPath ?? "";
         Version currentVersion = Updater.CurrentVersion;
 
@@ -122,21 +132,30 @@ public partial class App : Application
         if (!isOnlyInstance && e.Args.Contains(Updater.RestartedFlag)) isOnlyInstance = WaitForPredecessor(_mutex);
         if (!isOnlyInstance)
         {
+            if (!e.Args.Contains(Updater.RestartedFlag))
+                MessageBox.Show("Discord Island уже запущен. Закройте текущую копию перед запуском другой сборки.",
+                    "Discord Island", MessageBoxButton.OK, MessageBoxImage.Information);
             Shutdown();
             return;
         }
 
         // 3. Проверка автозагрузки Windows на случай, если старый файл прописан там
-        CheckAutostartRedirection(currentExePath, currentVersion);
+        if (!e.Args.Contains("--demo")) CheckAutostartRedirection(currentExePath, currentVersion);
 
+        ShowIsland(e);
+        if (e.Args.Contains(Updater.RestartedFlag)) Updater.CleanUp();
+    }
+
+    private void ShowIsland(StartupEventArgs e)
+    {
         base.OnStartup(e);
         DispatcherUnhandledException += (_, args) =>
         {
             Log(args.Exception);
             args.Handled = true;
+            if (Preview) Shutdown(1);
         };
-        new MainWindow().Show();
-        if (e.Args.Contains(Updater.RestartedFlag)) Updater.CleanUp();
+        new MainWindow { IsHitTestVisible = !Preview }.Show();
     }
 
     private static void CheckAutostartRedirection(string currentExePath, Version currentVersion)
