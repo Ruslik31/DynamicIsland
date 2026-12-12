@@ -117,7 +117,19 @@ public partial class MainWindow : Window
     Version? _notifiedUpdateVersion;
     View _view = View.Idle;
     View? _transientView;
-    Panel _panel;
+    Panel _selectedPanel;
+    Panel _panel
+    {
+        get => _selectedPanel;
+        set
+        {
+            if (_selectedPanel == value) return;
+            _selectedPanel = value;
+            _outsideClick?.SetActive(value != Panel.None);
+        }
+    }
+
+    OutsideClick? _outsideClick;
     bool _hovered, _pressed, _hiddenByFullscreen, _sentAway, _musicBubbleWanted;
     IntPtr _hwnd;
     int _ticks;
@@ -281,7 +293,12 @@ public partial class MainWindow : Window
         base.OnSourceInitialized(e);
         _hwnd = new WindowInteropHelper(this).Handle;
         Native.HideFromTaskSwitcher(_hwnd);
-        if (!App.Preview && Native.RegisterShellHook(_hwnd)) HwndSource.FromHwnd(_hwnd).AddHook(OnShellMessage);
+        if (App.Preview) return;
+        var source = HwndSource.FromHwnd(_hwnd);
+        if (Native.RegisterShellHook(_hwnd)) source.AddHook(OnShellMessage);
+        _outsideClick = new OutsideClick(source, DismissOutside);
+        _outsideClick.SetActive(_panel != Panel.None);
+        Closed += (_, _) => _outsideClick.Dispose();
     }
 
     protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi)
@@ -357,7 +374,18 @@ public partial class MainWindow : Window
         if (App.Preview)
         {
             _discord.StartDemo(withMessage: false);
-            await Task.Delay(TimeSpan.FromSeconds(10));
+            if (Environment.GetCommandLineArgs().Contains("--motion"))
+            {
+                for (int i = 0; i < 4; i++)
+                {
+                    await Task.Delay(1200);
+                    MorphTo(View.Voice);
+                    await Task.Delay(1200);
+                    MorphTo(View.VoiceBig);
+                }
+                await Task.Delay(1000);
+            }
+            else await Task.Delay(TimeSpan.FromSeconds(10));
             bool shown = _view == View.VoiceBig && VoiceBigView.IsVisible && VoiceMembers.Children.Count > 0;
             Application.Current.Shutdown(shown ? 0 : 1);
             return;
@@ -578,6 +606,16 @@ public partial class MainWindow : Window
         if (target == View.Media) UpdateLyric(true);
     }
 
+    void TuneMorph(bool growing)
+    {
+        // Keep both axes in phase, including when a transition is reversed mid-flight.
+        double stiffness = growing ? 165 : 195;
+        double damping = growing ? 21 : 25;
+        _width.Tune(stiffness, damping);
+        _height.Tune(stiffness, damping);
+        _radius.Tune(stiffness, damping);
+    }
+
     void MorphTo(View target)
     {
         EndGrowFromBubble();
@@ -597,8 +635,7 @@ public partial class MainWindow : Window
             }
         }
         bool growing = to.Width * to.Height >= from.Width * from.Height;
-        _width.Tune(growing ? 330 : 260, growing ? 22 : 27);
-        _height.Tune(growing ? 220 : 400, growing ? 22 : 33);
+        TuneMorph(growing);
         foreach (Spring spring in _spotSprings) spring.Tune(_height.Stiffness, _height.Damping);
 
         _morphing = true;
@@ -694,6 +731,19 @@ public partial class MainWindow : Window
     {
         _panel = panel;
         UpdateView();
+    }
+
+    void DismissOutside()
+    {
+        if (_panel == Panel.None || _pickingFiles || _pickingArea || _dragOver || _draggingOut ||
+            _grab != Grab.None || Mouse.Captured != null) return;
+
+        _collapseTimeout.Cancel();
+        _shrinkGraceUntil = 0;
+        _typedAfter = IntPtr.Zero; // Keep focus on the window the user just clicked.
+        _pressed = false;
+        EndGrowFromBubble();
+        ShowPanel(Panel.None);
     }
 
     void Collapse()

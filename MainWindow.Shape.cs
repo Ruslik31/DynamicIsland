@@ -1,7 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
-using System.Windows.Media.Effects;
 
 namespace DynamicIsland;
 
@@ -19,8 +18,6 @@ public partial class MainWindow
     const double BubbleOverlap = 11;
     const double ShelfBubblePadding = 13, ShelfBubblePaddingWithTimer = 10;
     const double MinViewScale = 0.5, MaxViewScale = 1.15;
-    const double MotionBlurSpeed = 650;
-    const double MaxMotionBlur = 4, MinMotionBlur = 0.1;
     const double CacheScaleTolerance = 0.001;
     const double ShadowReach = 100;
     const double PullHandleBottomInset = 6.5;
@@ -42,7 +39,6 @@ public partial class MainWindow
     readonly Spring _bubbleMusic = new(0, 260, 24), _bubbleRecord = new(0, 260, 24), _bubbleTimer = new(0, 260, 24), _bubbleShelf = new(0, 260, 24), _bubbleUpdate = new(0, 260, 24), _shelfBubbleWidth = new(ShelfBubbleWidth, 260, 24);
     readonly Spring _pullHandleAlpha = new(0, 680, 52), _pullHandleWidth = new(PullHandleHiddenWidth, 500, 38), _pullHandleHeight = new(PullHandleHiddenHeight, 500, 38);
     readonly Spring _pullHandleOffsetY = new(PullHandleHiddenOffsetY, 500, 38), _pullHandleDriftX = new(0, 500, 38);
-    readonly BlurEffect _motionBlur = new() { Radius = 0, RenderingBias = RenderingBias.Performance };
     readonly FrameLoop _shapeLoop;
     readonly Glass _glass;
     readonly Spring[] _springs;
@@ -280,6 +276,8 @@ public partial class MainWindow
 
     bool AdvanceShape(double dt)
     {
+        // Avoid skipping most of a transition after a late frame or a layout stall.
+        if (_morphing && _grab == Grab.None) dt = Math.Min(dt, 1.0 / 40);
         bool moving = false;
         foreach (Spring spring in _springs) moving |= spring.Advance(dt);
         if (_returningToBottomMusic && SpringAtRest(_width) && SpringAtRest(_height) &&
@@ -328,7 +326,6 @@ public partial class MainWindow
             MediaBigView.Opacity = Shared.Opacity = opacity;
             MediaBigView.IsHitTestVisible = Shared.IsHitTestVisible = opacity > 0.9 && !_returningToBottomMusic;
         }
-        ApplyMotionBlur();
         ApplyShelfScroll();
         ApplyLookScroll();
         ApplyUpdateNotesScroll();
@@ -372,9 +369,15 @@ public partial class MainWindow
     void RegionPiece(FrameworkElement el, double radius, List<(int L, int T, int R, int B, int Rad)> pieces, double dpi)
     {
         if (el.RenderSize.Width < 1 || el.RenderSize.Height < 1) return;
-        Rect at = el.TransformToAncestor(this).TransformBounds(new Rect(el.RenderSize));
+        AddRegion(el, new Rect(el.RenderSize), radius, pieces, dpi);
+    }
+
+    void AddRegion(FrameworkElement el, Rect bounds, double radius, List<(int L, int T, int R, int B, int Rad)> pieces, double dpi)
+    {
+        if (bounds.IsEmpty || bounds.Width <= 0 || bounds.Height <= 0) return;
+        Rect at = el.TransformToAncestor(this).TransformBounds(bounds);
         if (at.IsEmpty) return;
-        double scaleX = at.Width / el.RenderSize.Width;
+        double scaleX = at.Width / bounds.Width;
         int margin = (int)Math.Round(RegionMarginDip * dpi);
         pieces.Add((
             (int)Math.Floor(at.Left * dpi) - margin,
@@ -389,7 +392,9 @@ public partial class MainWindow
         if (_hwnd == IntPtr.Zero) return;
         var pieces = _pieces;
         pieces.Clear();
-        RegionPiece(Pill, Pill.CornerRadius.TopLeft, pieces, dpi);
+        // Rendering runs before WPF arranges the new Border.Width/Height.
+        // Clip the HWND to the same geometry the body will draw this frame.
+        AddRegion(Island, _pillRect, Pill.CornerRadius.TopLeft, pieces, dpi);
         if (Bubble.IsVisible) RegionPiece(Bubble, Bubble.RenderSize.Height / 2, pieces, dpi);
         if (BottomMusic.IsVisible) RegionPiece(BottomMusic, BottomMusic.RenderSize.Height / 2, pieces, dpi);
         if (PullHandle.IsVisible) RegionPiece(PullHandle, PullHandle.RenderSize.Height / 2, pieces, dpi);
@@ -465,10 +470,8 @@ public partial class MainWindow
         if (!_glass.IsOn || Body.TransformToAncestor(this) is not Transform place) return;
         Matrix toPixels = place.Value;
         toPixels.Scale(dpi, dpi);
-        // While the lower pill is moving, use compositor-rounded clips instead of
-        // flattening two separate vector paths and rebuilding their D2D outlines each frame.
-        bool movingPills = _morphing && Body.BubbleInside.Box.IsEmpty &&
-            (!_bottomMusicRect.IsEmpty || Math.Abs(_islandShiftY.Value) > BarelyVisible || _returningToBottomMusic);
+        // Compositor clips track the springs. Restore the exact bevel once settled.
+        bool movingPills = _morphing && Body.BubbleInside.Box.IsEmpty;
         _glass.Cut(Body.InnerGeometry, Body.BevelRingGeometry, Body.PillInside, Body.BubbleInside, Body.ExtraInside, toPixels, movingPills);
     }
 
@@ -493,16 +496,6 @@ public partial class MainWindow
     {
         _clipRect = Rect.Empty;
         ApplyShape();
-    }
-
-    void ApplyMotionBlur()
-    {
-        double speed = Math.Sqrt(_width.Velocity * _width.Velocity + _height.Velocity * _height.Velocity);
-        // Avoid an off-screen blur pass while the lower music pill is also being animated.
-        bool twoPills = !_bottomMusicRect.IsEmpty || _normalTransition.Target > 0 || _islandShiftY.Value > 0 || _returningToBottomMusic;
-        double smear = _morphing && _grab == Grab.None && !twoPills ? Math.Min(speed / MotionBlurSpeed, MaxMotionBlur) : 0;
-        _motionBlur.Radius = smear;
-        Host.Effect = smear > MinMotionBlur ? _motionBlur : null;
     }
 
     void PlaceBubble(Rect pill, double r, double scale)
@@ -741,9 +734,7 @@ public partial class MainWindow
         UpdateLyric(true);
         _musicReturnWidth = Math.Clamp(_bottomMusicWidth.Target, CompactMediaWidth, MaxCompactMediaWidth);
         _morphing = true;
-        _width.Tune(330, 30);
-        _height.Tune(400, 33);
-        _radius.Tune(300, 30);
+        TuneMorph(false);
         _islandShift.Target = 0;
         _islandShiftY.Target = ShapeOf(View.Voice).Height + BubbleGap;
         UpdateTargets();
@@ -842,6 +833,5 @@ public partial class MainWindow
         _morphing = false;
         EndGrowFromBubble();
         foreach (FrameworkElement view in _views.Values) FitView(view, 1, 0);
-        Host.Effect = null;
     }
 }

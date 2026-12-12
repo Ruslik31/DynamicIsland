@@ -13,6 +13,7 @@ try {
     Invoke-IslandCheck node @('--check', 'plugin/DiscordIslandBridge.plugin.js')
     Invoke-IslandCheck node @('tools/plugin-probe.cjs')
     Invoke-IslandCheck dotnet @('run', '-c', 'Release', '--no-build', '--project', 'tools/CoreProbe', '--', '--preview')
+    Invoke-IslandCheck dotnet @('run', '-c', 'Release', '--no-build', '--project', 'tools/CoreProbe', '--', '--preview', '--outside')
 } finally {
     Pop-Location
 }

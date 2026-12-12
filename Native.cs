@@ -198,6 +198,20 @@ static class Native
         SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
 
     /// <summary>Обрезает окно по набору скруглённых прямоугольников (в пикселях окна): клики вне них проходят сквозь окно.</summary>
+    [DllImport("user32.dll")] static extern int GetWindowRgn(IntPtr hwnd, IntPtr region);
+    [DllImport("gdi32.dll")] static extern bool PtInRegion(IntPtr region, int x, int y);
+
+    public static bool OutsideShape(IntPtr hwnd, int x, int y)
+    {
+        if (!GetWindowRect(hwnd, out var rect)) return false;
+        if (x < rect.Left || x >= rect.Right || y < rect.Top || y >= rect.Bottom) return true;
+        // Test the actual region, including secondary pills and gaps in the transparent host.
+        IntPtr region = CreateRectRgn(0, 0, 0, 0);
+        if (region == IntPtr.Zero) return false;
+        try { return GetWindowRgn(hwnd, region) != 0 && !PtInRegion(region, x - rect.Left, y - rect.Top); }
+        finally { DeleteObject(region); }
+    }
+
     public static bool SetShapeRegion(IntPtr hwnd, ReadOnlySpan<(int L, int T, int R, int B, int Rad)> pieces)
     {
         IntPtr region = CreateRectRgn(0, 0, 0, 0);

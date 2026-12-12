@@ -9,7 +9,6 @@ namespace DynamicIsland;
 public partial class MainWindow
 {
     const double PageSlideDistance = 56;
-    const double ViewBlur = 12;
     const double FadeOutScale = 0.9, FadeInScale = 0.86;
     static readonly TimeSpan RowStagger = TimeSpan.FromMilliseconds(28);
     static readonly TimeSpan FadeInDelay = TimeSpan.FromMilliseconds(70);
@@ -119,7 +118,7 @@ public partial class MainWindow
     void FadeOut(FrameworkElement view)
     {
         view.IsHitTestVisible = false;
-        view.AnimateBlur(0, ViewBlur, Ms(170), keep: true);
+        view.Effect = null;
         FadeScaleOf(view).AnimateScale(new DoubleAnimation(FadeOutScale, Ms(170)) { EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseIn } });
         HideWhenFaded(view, Ms(140));
     }
@@ -132,7 +131,7 @@ public partial class MainWindow
         OffsetOf(view).BeginAnimation(TranslateTransform.XProperty, null);
 
         var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
-        view.AnimateBlur(ViewBlur, 0, Ms(300), ease, FadeInDelay);
+        view.Effect = null;
         var grow = new DoubleAnimation(1, Ms(380)) { BeginTime = FadeInDelay, EasingFunction = ease };
         if (fresh) grow.From = FadeInScale;
         FadeScaleOf(view).AnimateScale(grow);

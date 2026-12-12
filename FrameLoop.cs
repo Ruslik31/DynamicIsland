@@ -10,6 +10,7 @@ sealed class FrameLoop
     readonly Func<double, bool> _advance;
     readonly double _shortestStep;
     long _last;
+    TimeSpan? _renderedAt;
 
     public FrameLoop(Func<double, bool> advance, double shortestStep = 0)
     {
@@ -23,6 +24,7 @@ sealed class FrameLoop
     {
         if (Running) return;
         Running = true;
+        _renderedAt = null;
         _last = Stopwatch.GetTimestamp();
         CompositionTarget.Rendering += OnRendering;
     }
@@ -38,9 +40,13 @@ sealed class FrameLoop
     {
         if (!Running) return;
         long now = Stopwatch.GetTimestamp();
-        double elapsed = Stopwatch.GetElapsedTime(_last, now).TotalSeconds;
+        var stamp = ((RenderingEventArgs)e).RenderingTime;
+        if (_renderedAt == stamp) return;
+        double elapsed = _renderedAt is { } previous && stamp > previous
+            ? (stamp - previous).TotalSeconds : Stopwatch.GetElapsedTime(_last, now).TotalSeconds;
         if (elapsed <= 0 || elapsed < _shortestStep) return;
 
+        _renderedAt = stamp;
         _last = now;
         if (!AdvanceSafely(Math.Min(elapsed, LongestStep))) Stop();
     }
