@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Windows;
 using System.Windows.Media;
+using System.Windows.Input;
 
 namespace DynamicIsland;
 
@@ -9,7 +10,7 @@ public enum Glyph
     Mute, Quiet, Mid, Loud, Headphones, Speaker, Vpn, Offline, Wifi, Wired, Bell, Note, Battery, Minus, Plus, Chevron, Back,
     Timer, Gear, Lines, Quote, Sparkle, Rim, Expand, Windows, Power, Look, Size, Gap, Drop, Moon, Tray, Cross, Bolt, VpnOff, Bars, Update,
     Segments, Stars, Pointer, Record, Folder, Bulge, Sun, Cloud, CloudSun, CloudMoon, Rain, Snow, Storm, Fog, Qr, Pin, Location, Search,
-    Check, PointerText, Parting,
+    Check, PointerText, Parting, Monitor, Mixer, Volume,
 }
 
 public sealed class Icon : FrameworkElement
@@ -128,11 +129,17 @@ public sealed class Icon : FrameworkElement
         nameof(Fill), typeof(Brush), typeof(Icon),
         new FrameworkPropertyMetadata(Brushes.White, FrameworkPropertyMetadataOptions.AffectsRender));
 
+    public static readonly DependencyProperty MotionSourceProperty = DependencyProperty.Register(
+        nameof(MotionSource), typeof(UIElement), typeof(Icon),
+        new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender,
+            (d, e) => ((Icon)d).ChangeMotionSource((UIElement?)e.OldValue, (UIElement?)e.NewValue)));
+
     readonly FrameLoop _loop;
+    double _menuTime;
     Piece[]? _pieces;
     Stage[] _stages = [];
 
-    public Icon() => _loop = new FrameLoop(_ => Advance());
+    public Icon() => _loop = new FrameLoop(Advance);
 
     public Glyph Kind
     {
@@ -144,6 +151,50 @@ public sealed class Icon : FrameworkElement
     {
         get => (Brush)GetValue(FillProperty);
         set => SetValue(FillProperty, value);
+    }
+
+    public UIElement? MotionSource
+    {
+        get => (UIElement?)GetValue(MotionSourceProperty);
+        set => SetValue(MotionSourceProperty, value);
+    }
+
+    bool UsesMenuArt => _pieces == null && MenuArt.Supports(Kind) &&
+        (MotionSource != null || !Symbols.ContainsKey(Kind));
+
+    void ChangeMotionSource(UIElement? oldSource, UIElement? newSource)
+    {
+        if (oldSource != null)
+        {
+            oldSource.MouseEnter -= EnterMotionSource;
+            IsVisibleChanged -= MotionVisibilityChanged;
+            if (_pieces == null) StopMenuMotion();
+        }
+        if (newSource == null) return;
+        newSource.MouseEnter += EnterMotionSource;
+        IsVisibleChanged += MotionVisibilityChanged;
+        StartMenuMotion();
+    }
+
+    void EnterMotionSource(object sender, MouseEventArgs e) => StartMenuMotion();
+
+    void MotionVisibilityChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (IsVisible) StartMenuMotion();
+        else if (_pieces == null) StopMenuMotion();
+    }
+
+    void StartMenuMotion()
+    {
+        if (MotionSource != null && UsesMenuArt && IsVisible && SystemParameters.ClientAreaAnimation)
+            _loop.Start();
+    }
+
+    void StopMenuMotion()
+    {
+        _loop.Stop();
+        _menuTime = 0;
+        InvalidateVisual();
     }
 
     public void Play(Glyph? from, double wait)
@@ -159,7 +210,8 @@ public sealed class Icon : FrameworkElement
         if (!Composite.TryGetValue(Kind, out var composite))
         {
             _pieces = null;
-            _loop.Stop();
+            StopMenuMotion();
+            StartMenuMotion();
             return;
         }
 
@@ -193,8 +245,16 @@ public sealed class Icon : FrameworkElement
         return Math.Abs(to - stage.Shown) > Absent ? at + PieceStagger : at;
     }
 
-    bool Advance()
+    bool Advance(double dt)
     {
+        if (_pieces == null)
+        {
+            if (!UsesMenuArt || !IsVisible || !SystemParameters.ClientAreaAnimation) _menuTime = 0;
+            else _menuTime = _menuTime + dt < MenuArt.Duration ? _menuTime + dt : 0;
+            InvalidateVisual();
+            return _menuTime > 0;
+        }
+
         double now = Clock.Elapsed.TotalSeconds;
         bool moving = false;
         for (int i = 0; i < _stages.Length; i++)
@@ -216,6 +276,7 @@ public sealed class Icon : FrameworkElement
         dc.PushTransform(new TranslateTransform((ActualWidth - size) / 2, (ActualHeight - size) / 2));
         dc.PushTransform(new ScaleTransform(size / GridSize, size / GridSize));
         if (_loop.Running && _pieces != null) DrawPieces(dc, _pieces);
+        else if (UsesMenuArt) new MenuArt(dc, Fill, _menuTime).Draw(Kind);
         else dc.DrawGeometry(Fill, null, Outline(Kind));
         dc.Pop();
         dc.Pop();

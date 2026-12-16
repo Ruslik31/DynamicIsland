@@ -194,6 +194,13 @@ static class ViewProbe
                     app.Shutdown();
                     return;
                 }
+                if (Environment.GetCommandLineArgs().Contains("--visual-port"))
+                {
+                    await VisualPortProbe.Run(window, views, morph, voice.GetType());
+                    finished = true;
+                    app.Shutdown();
+                    return;
+                }
                 if (Environment.GetCommandLineArgs().Contains("--frames"))
                 {
                     var small = views.Keys.Cast<object>().Single(k => k.ToString() == "Voice");

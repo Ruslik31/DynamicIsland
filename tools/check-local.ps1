@@ -16,6 +16,7 @@ try {
     Invoke-IslandCheck dotnet @('run', '-c', 'Release', '--no-build', '--project', 'tools/CoreProbe', '--', '--preview', '--outside')
     Invoke-IslandCheck dotnet @('run', '-c', 'Release', '--no-build', '--project', 'tools/CoreProbe', '--', '--preview', '--seek-idle')
     Invoke-IslandCheck dotnet @('run', '-c', 'Release', '--no-build', '--project', 'tools/CoreProbe', '--', '--preview', '--lazy-pages')
+    Invoke-IslandCheck dotnet @('run', '-c', 'Release', '--no-build', '--project', 'tools/CoreProbe', '--', '--preview', '--visual-port')
 } finally {
     Pop-Location
 }

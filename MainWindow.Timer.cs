@@ -160,20 +160,47 @@ public partial class MainWindow
 
     void SetMinutes(int minutes)
     {
-        _setupMinutes = Math.Clamp(minutes, 1, MaxMinutes);
+        minutes = Math.Clamp(minutes, 1, MaxMinutes);
+        if (_setupMinutes == minutes) return;
+        _setupMinutes = minutes;
         SetupText.Text = _setupMinutes + ":00";
         SyncTimerPresets();
     }
 
+    void SetupText_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (!e.WidthChanged || e.PreviousSize.Width == 0 || SetupMove == null || !SetupText.IsVisible ||
+            !SystemParameters.ClientAreaAnimation) return;
+
+        double from = SetupMove.X + (e.PreviousSize.Width - e.NewSize.Width) / 2;
+        SetupMove.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(from, 0, Ms(240))
+        {
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+            FillBehavior = FillBehavior.Stop
+        });
+    }
+
     void SyncTimerPresets()
     {
+        bool animate = TimerPresets.IsVisible && SystemParameters.ClientAreaAnimation;
         string active = _setupMinutes.ToString();
-        Brush activeBack = Shades.Frozen(new SolidColorBrush(_orange.Color.WithAlpha(0.24)));
         foreach (Button chip in TimerPresets.Children.OfType<Button>())
         {
             bool picked = chip.Tag as string == active;
-            if (picked) chip.Background = activeBack;
-            else chip.ClearValue(BackgroundProperty);
+            var target = picked ? _orange.Color.WithAlpha(0.24) : Colors.White.WithAlpha(0.11);
+            var old = chip.Background as SolidColorBrush;
+            if (old?.GetAnimationBaseValue(SolidColorBrush.ColorProperty) is not Color previous || previous != target)
+            {
+                var brush = new SolidColorBrush(target);
+                if (animate && old != null)
+                    brush.BeginAnimation(SolidColorBrush.ColorProperty, new ColorAnimation(old.Color, target, Ms(190))
+                    {
+                        EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+                        FillBehavior = FillBehavior.Stop
+                    });
+                else brush.Freeze();
+                chip.Background = brush;
+            }
             chip.Foreground = picked ? _orange : Brushes.White;
             chip.FontWeight = picked ? FontWeights.SemiBold : FontWeights.Normal;
         }
