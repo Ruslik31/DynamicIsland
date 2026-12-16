@@ -40,6 +40,19 @@ static class VisualPortProbe
 
         static void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         static bool Highlighted(Button button) => button.FontWeight == FontWeights.SemiBold;
+        await Open("VoiceBig");
+        Check(window.VoiceMuteButton.ToolTip == null &&
+            !string.IsNullOrWhiteSpace(System.Windows.Automation.AutomationProperties.GetHelpText(window.VoiceMuteButton)),
+            "Discord microphone help is accessible without a tooltip");
+        await Open("Discord");
+        var plugin = Descendants<Button>(window.Host).Single(button => button.IsAncestorOf(window.DiscordUsePluginSwitch));
+        Check(plugin.ToolTip == null &&
+            !string.IsNullOrWhiteSpace(System.Windows.Automation.AutomationProperties.GetHelpText(plugin)),
+            "Discord RPC help is accessible without a tooltip");
+        var look = await Open("Look");
+        var hoverStrip = (System.Windows.Controls.Primitives.UniformGrid)look.FindName("HoverStrip");
+        Check(hoverStrip.Children.OfType<RadioButton>().Count() == 3 && look.FindName("SeekHoverSegments") != null,
+            "all three hover effects and the seek effect selector remain");
         var timer = await Open("TimerSet");
         var presets = window.TimerPresets.Children.OfType<Button>().ToArray();
         Check(presets.Length == 5 && Highlighted(presets[3]) && window.SetupText.Text == "25:00",

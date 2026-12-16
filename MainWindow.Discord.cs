@@ -313,7 +313,7 @@ public partial class MainWindow
         SetDisc(_deafenDisc, voice.SelfDeaf);
         VoiceMuteIcon.Kind = serverMute ? VoiceGlyph.MicLocked : (micOff || channelAfk) ? VoiceGlyph.MicOff : VoiceGlyph.Mic;
         VoiceMuteIcon.Fill = serverMute ? _orange : micOff ? _red : channelAfk ? _dim : Brushes.White;
-        VoiceMuteButton.ToolTip = serverMute ? "Микрофон отключён сервером" : channelAfk ? "Канал бездействия (AFK)" : "Переключить микрофон";
+        System.Windows.Automation.AutomationProperties.SetHelpText(VoiceMuteButton, serverMute ? "Микрофон отключён сервером" : channelAfk ? "Канал бездействия (AFK)" : "Переключить микрофон");
         SyncAfkMarkButton(channel);
         VoiceDeafenIcon.Kind = voice.SelfDeaf ? VoiceGlyph.HeadsetOff : VoiceGlyph.Headset;
         VoiceDeafenIcon.Fill = voice.SelfDeaf ? _red : Brushes.White;

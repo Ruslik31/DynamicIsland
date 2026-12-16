@@ -1676,7 +1676,7 @@
                             </Grid>
                         </Button>
                         <Button Style="{StaticResource RowButton}" Click="DiscordUsePlugin_Click"
-                                ToolTip="Отключает мост в островке. Подключение через RPC остаётся.">
+                                AutomationProperties.HelpText="Отключает мост в островке. Подключение через RPC остаётся.">
                             <Grid>
                                 <local:Icon Style="{StaticResource RowIcon}" Kind="Update"/>
                                 <TextBlock Style="{StaticResource RowLabel}" Text="Использовать плагин"/>
