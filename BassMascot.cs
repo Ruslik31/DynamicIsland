@@ -30,6 +30,8 @@ public sealed class BassMascot : FrameworkElement
 
     static readonly Brush Ice = Frozen(new LinearGradientBrush(Colors.White, Color.FromRgb(144, 212, 255), 90));
     static readonly Brush EarBlue = Frozen(new SolidColorBrush(Color.FromRgb(105, 166, 242)));
+    static readonly Pen IdleEarEdge = Frozen(new Pen(new LinearGradientBrush(
+        Color.FromRgb(211, 226, 249), Color.FromRgb(69, 84, 119), 90), .95) { LineJoin = PenLineJoin.Round });
     static readonly Pen EarEdge = Frozen(new Pen(new LinearGradientBrush(
         Color.FromRgb(211, 226, 249), Color.FromRgb(79, 98, 137), 90), 1.25) { LineJoin = PenLineJoin.Round });
     static readonly Pen Whisker = Stroke(White(.62), 1.25);
@@ -147,8 +149,9 @@ public sealed class BassMascot : FrameworkElement
         bool active = _idleReady && AnimationsAllowed;
         var gesture = active ? _idleGesture.At(now) : default;
         bool asleep = CompactMusic ? !PlaybackActive : active && now >= 25;
+        double top = PeeksAboveRim ? RimHeadroom : 4;
         double bottom = PeeksAboveRim ? 34 + RimHeadroom : 34;
-        Place(new(new Rect(0, RimHeadroom, ActualWidth, Math.Max(0, Math.Min(ActualHeight, bottom) - RimHeadroom)), RimHeadroom,
+        Place(new(new Rect(0, top, ActualWidth, Math.Max(0, Math.Min(ActualHeight, bottom) - top)), PeeksAboveRim ? RimHeadroom : 5,
             CompactMusic ? 1 : 0, 0, 0, asleep ? 1 : 0, 0, 0, Gesture: gesture));
         return active && now < _idleGesture.Start + _idleGesture.Duration;
     }
@@ -223,7 +226,7 @@ public sealed class BassMascot : FrameworkElement
             double angle = 6 * look + 3.2 * sway + 8 * g.Shake;
             x += 3.4 * look + 1.8 * sway + 2.4 * g.Shake;
             double y = mid - 1.5 + _pose.Sleep - pull.Lift + 3.1 * nod - 1.2 * g.Yawn;
-            double size = 1.12 - .19 * clock * (1 - pull.Stack) + .3 * pull.Zoom;
+            double size = (PeeksAboveRim ? 1.12 : 1) - .19 * clock * (1 - pull.Stack) + .3 * pull.Zoom;
             dc.PushTransform(_breath);
             var face = Matrix.Identity;
             face.Scale(size, size * (1 - .12 * nod));
@@ -256,7 +259,7 @@ public sealed class BassMascot : FrameworkElement
             MatrixTransform ear = side < 0 ? _leftEar : _rightEar;
             ear.Matrix = new Matrix(side * (10 + .5 * h) / 14, 0, 0, h / 8, side * tip, 0);
             dc.PushTransform(ear);
-            dc.DrawGeometry(Brushes.Black, EarEdge, Shell);
+            dc.DrawGeometry(Brushes.Black, PeeksAboveRim ? EarEdge : IdleEarEdge, Shell);
             dc.PushOpacity(.78);
             dc.DrawGeometry(Tint ?? (_pose.Music > .5 ? Bars : EarBlue), null, Inner);
             if (g.Tint > 0)

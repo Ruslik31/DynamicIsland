@@ -273,25 +273,13 @@ static class ViewProbe
                     await Task.Delay(350);
                     var mascot = (BassMascot)type.GetField("_idleBass", Hidden)!.GetValue(window)!;
                     var idleInk = MascotInk(mascot);
-                    if (!mascot.IsVisible || mascot.IsHitTestVisible || !DrawsMascot(mascot) || idleInk.Width < 44 || idleInk.Height < 20 ||
-                        idleInk.Y < 1 || idleInk.Y + idleInk.Height >= mascot.ActualHeight ||
-                        window.IdleView.Width < 140)
-                        throw new Exception($"Idle Bass is small or clipped: {idleInk}");
-                    var idleGap = (Spring)type.GetField("_topGap", Hidden)!.GetValue(window)!;
-                    double savedIdleGap = idleGap.Target;
-                    var applyIdleShape = type.GetMethod("ApplyShape", Hidden)!;
-                    idleGap.Snap(8);
-                    applyIdleShape.Invoke(window, null);
-                    window.UpdateLayout();
-                    applyIdleShape.Invoke(window, null);
-                    Rect idleSilhouette = mascot.TransformToAncestor(window.Island).TransformBounds(idleInk);
-                    var idleRim = (Rect)type.GetField("_pillRect", Hidden)!.GetValue(window)!;
-                    if (idleSilhouette.Top > idleRim.Top - 3 ||
-                        !RendersTintedEarsAboveRim(window, idleSilhouette, idleRim, RimTint.Blue))
-                        throw new Exception($"Idle Bass ears are behind the pill clip: top={idleSilhouette.Top:F1}");
-                    idleGap.Snap(savedIdleGap);
-                    applyIdleShape.Invoke(window, null);
-                    Console.WriteLine($"PASS idle Bass fills {idleInk.Width:F0}×{idleInk.Height:F0} DIPs without clipping");
+                    var idlePill = (Rect)type.GetField("_pillRect", Hidden)!.GetValue(window)!;
+                    if (!mascot.IsVisible || mascot.IsHitTestVisible || !DrawsMascot(mascot) ||
+                        mascot.Parent != window.IdleView || mascot.Width != 65 || mascot.Height != 34 ||
+                        window.IdleView.Width != 118 || Math.Abs(idlePill.Width - 118) > 1 ||
+                        mascot.Margin != new Thickness(0) || window.IdleClock.Margin != new Thickness(0, 0, 50, 0))
+                        throw new Exception("Idle layout no longer matches the original 118×34 pill and 65×34 Bass");
+                    Console.WriteLine($"PASS original quiet island: {idlePill.Width:F0} DIPs wide, Bass ink {idleInk}");
                     var media = views.Keys.Cast<object>().Single(k => k.ToString() == "Media");
                     var look = Enum.Parse(voice.GetType(), "Look");
                     var dancing = type.GetField("_musicBass", Hidden)!;
@@ -370,7 +358,7 @@ static class ViewProbe
                     if (mascot.IsVisible || musicBass.IsVisible)
                         throw new Exception("Mascot interfered with voice layout");
                     type.GetMethod("ShowIdleBass", Hidden)!.Invoke(window, [false]);
-                    if (window.BassLayer.Children.Contains(mascot) || window.IdleClock.Margin != new Thickness(0))
+                    if (window.IdleView.Children.Contains(mascot) || window.IdleClock.Margin != new Thickness(0))
                         throw new Exception("Disabling did not restore original clock");
                     if (dancing.GetValue(window) != null || settingsSlot.Children.Count != 0)
                         throw new Exception("Disabling did not remove the other Bass visuals");

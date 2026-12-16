@@ -717,7 +717,7 @@ public partial class MainWindow : Window
 
     PillShape ShapeOf(View view) => view switch
     {
-        View.Idle => PillShapes[view] with { Width = IdleView.Width },
+
         View.Voice => PillShapes[view] with { Width = _voiceWidth + (VoiceBassSlot.Visibility == Visibility.Visible ? 75 : 0) },
         View.VoiceBig => PillShapes[view] with { Height = VoiceBigView.Height },
         View.Media => PillShapes[view] with { Width = _compactMediaWidth },
