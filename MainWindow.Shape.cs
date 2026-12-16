@@ -206,7 +206,7 @@ public partial class MainWindow
         bool bubbleHasMusic = music && !isNormal;
         bool split = compact && (bubbleHasMusic || record || timer || shelf || update);
 
-        double targetMusicWidth = Settings.DiscordMusicMini ^ _bubbleDropArmed ? MusicMiniWidth : HasCompanionBass ? SideMusicBassWidth : MusicBubbleWidth;
+        double targetMusicWidth = Settings.DiscordMusicMini ^ _bubbleDropArmed ? MusicMiniWidth : HasCompanionBass && !Settings.MusicBassEarsOnly ? SideMusicBassWidth : MusicBubbleWidth;
         if (_bubbleDropToNormal) targetMusicWidth = 210;
 
         _musicBubbleWidth.Target = targetMusicWidth;

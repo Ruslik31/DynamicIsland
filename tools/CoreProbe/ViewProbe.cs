@@ -548,6 +548,10 @@ static class ViewProbe
                             throw new Exception($"Avatar-tinted ears do not peek above the rim in {mode}");
                     }
                     var bigInk = callBass.TransformToAncestor(window.Island).TransformBounds(MascotInk(callBass));
+                    var bigCallPill = (Rect)type.GetField("_pillRect", Hidden)!.GetValue(window)!;
+                    var callPose = (BassMascot.Pose)poseField.GetValue(callBass)!;
+                    if (callPose.Pill.Width < bigCallPill.Width - 2 || bigInk.Width < bigCallPill.Width * .55)
+                        throw new Exception("Discord Bass is still using a separate small ear silhouette");
                     if (bigInk.Width < 65 || window.VoiceChannelName.MaxWidth > 200 ||
                         window.BassLayer.Children.OfType<BassMascot>().Single().IsHitTestVisible)
                         throw new Exception("Expanded call does not leave a separate Bass slot");
@@ -589,6 +593,54 @@ static class ViewProbe
                             window.NormalMusicInfo.Margin.Right != 81 || window.NormalEq.IsVisible))
                             throw new Exception("Separate music lyrics or title still uses the Bass slot");
                     }
+                    // Ears-only modes must preserve the layout of the other island.
+                    var voiceEars = typeof(Settings).GetField("_discordBassEarsOnly", settingsPrivate)!;
+                    var musicEars = typeof(Settings).GetField("_musicBassEarsOnly", settingsPrivate)!;
+                    voiceEars.SetValue(null, true);
+                    discordBass.Invoke(window, [true]);
+                    preferredMusic.SetValue(null, (int)DiscordMusicState.Normal);
+                    shapeTargets.Invoke(window, null);
+                    await Task.Delay(650);
+                    var bottomLayer = (System.Windows.Controls.Canvas)window.FindName("BottomMusicBassLayer");
+                    var bottomMusicBass = bottomLayer.Children.OfType<BassMascot>().Single();
+                    var voicePose = (BassMascot.Pose)poseField.GetValue(callBass)!;
+                    var musicPose = (BassMascot.Pose)poseField.GetValue(bottomMusicBass)!;
+                    if (!callBass.IsVisible || !voicePose.EarsOnly || window.VoiceBassSlot.IsVisible ||
+                        MascotInk(callBass).Bottom > voicePose.Pill.Top + 2 ||
+                        !bottomMusicBass.IsVisible || musicPose.EarsOnly || window.NormalLyricBox.Margin.Right != 81)
+                        throw new Exception("Discord ears-only mode removed the separate music face or reserved an empty voice slot");
+
+                    voiceEars.SetValue(null, false);
+                    musicEars.SetValue(null, true);
+                    discordBass.Invoke(window, [true]);
+                    showBass.Invoke(window, [true]);
+                    await Task.Delay(550);
+                    musicPose = (BassMascot.Pose)poseField.GetValue(bottomMusicBass)!;
+                    if (!bottomMusicBass.IsVisible || !musicPose.EarsOnly || musicPose.Pill.Width < 200 ||
+                        window.NormalLyricBox.Margin.Right != 41 || !callBass.IsVisible ||
+                        ((BassMascot.Pose)poseField.GetValue(callBass)!).EarsOnly)
+                        throw new Exception("Music ears did not span the companion island independently of the call");
+                    morph.Invoke(window, [media]);
+                    await Task.Delay(550);
+                    var fullMusic = (BassMascot)dancing.GetValue(window)!;
+                    var fullMusicPose = (BassMascot.Pose)poseField.GetValue(fullMusic)!;
+                    if (!fullMusic.IsVisible || !fullMusicPose.EarsOnly || fullMusicPose.Pill.Width < 190 ||
+                        MascotInk(fullMusic).Bottom > fullMusicPose.Pill.Top + 2 || window.LyricBox.Margin.Right != 41)
+                        throw new Exception("Main music ears-only mode left a face or an empty lyrics gap");
+
+                    var voiceMotion = new DiscordBassMotion();
+                    voiceMotion.Aim(0, true, false, false);
+                    if (!voiceMotion.Tick(24, true) || voiceMotion.Gesture(24.8).Yawn <= 0 ||
+                        !voiceMotion.Tick(27, true) || voiceMotion.Sleep.Target != 1)
+                        throw new Exception("Discord Bass did not use upstream yawn and nap timing");
+                    voiceMotion.Aim(29, true, true, true);
+                    if (voiceMotion.Sleep.Target != 0 || voiceMotion.Smile(29.3) <= 0)
+                        throw new Exception("Discord Bass did not wake and greet on hover");
+
+                    musicEars.SetValue(null, false);
+                    showBass.Invoke(window, [true]);
+                    morph.Invoke(window, [voiceCompact]);
+                    shapeTargets.Invoke(window, null);
                     preferredMusic.SetValue(null, (int)DiscordMusicState.Mini);
                     shapeTargets.Invoke(window, null);
                     await Task.Delay(450);
@@ -608,6 +660,7 @@ static class ViewProbe
                     if (musicOnly.IsVisible || window.VoiceChannelName.MaxWidth != 290 || window.BassLayer.Children.Count != 0)
                         throw new Exception("Disabling both Bass switches did not restore the layouts");
                     previewMedia.SetPreviewTrack(null);
+                    Console.WriteLine("PASS independent whole-island ears-only modes, no blank slots, and original Discord Bass yawn/hover timing");
                     Console.WriteLine("PASS expanded Discord Bass is larger; both music companion layouts and independent switches work");
                     Console.WriteLine("PASS Discord Bass peeks over both call layouts with avatar tint and a blue fallback for dark avatars");
                     finished = true;

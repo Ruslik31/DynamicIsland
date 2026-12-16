@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Controls;
 using static DynamicIsland.BassGesture.Kind;
 
 namespace DynamicIsland;
@@ -120,10 +121,11 @@ public partial class MainWindow
     {
         get
         {
-            if (_bassShown.Target == 0 || !SystemParameters.ClientAreaAnimation || Settings.Economy) return false;
+            if (!BassMotionAllowed) return false;
             double now = _clock.Elapsed.TotalSeconds;
-            return now < _gesture.Start + _gesture.Duration || now < _greetAt + GreetingSeconds ||
-                (now >= _blinkAt && now < _blinkAt + BlinkSeconds);
+            return _discordBassMotion.Animating(now) ||
+                (_bassShown.Target > 0 && (now < _gesture.Start + _gesture.Duration || now < _greetAt + GreetingSeconds ||
+                    (now >= _blinkAt && now < _blinkAt + BlinkSeconds)));
         }
     }
 
@@ -161,14 +163,24 @@ public partial class MainWindow
         {
             rest.Opacity = shown * (1 - .5 * Math.Clamp((pill.Height - 34) / 100, 0, 1));
             rest.Place(new(pill, room, 0, reveal, _bassGaze.Value, sleep, blink, smile, pull, gesture));
-            double earWidth = Math.Min(pill.Width, pill.Width * .58 + 42);
-            if (room > 0) _bassOverhang = new Rect(pill.Left + (pill.Width - earWidth) / 2, -room, earWidth, room);
+            _bassOverhang = EarOverhang(pill, room);
         }
         if (music && _musicBass is { } beat)
         {
             beat.Opacity = shown * Math.Clamp((54 - pill.Height) / 20, 0, 1);
-            beat.Place(new(new Rect(0, BassMascot.RimHeadroom, beat.Width, 34),
-                Math.Min(8.2, room + 2.5), 1, 0, _bassGaze.Value, sleep, blink, smile, Gesture: gesture));
+            bool earsOnly = Settings.MusicBassEarsOnly;
+            beat.Width = earsOnly ? HostWidth : BassBadgeWidth;
+            beat.Height = earsOnly ? HostHeight : 34 + BassMascot.RimHeadroom;
+            if (earsOnly)
+            {
+                Canvas.SetLeft(beat, 0);
+                Canvas.SetTop(beat, 0);
+                _bassOverhang = EarOverhang(pill, room);
+            }
+            var musicRim = earsOnly ? new Rect(pill.Left, pill.Top, pill.Width, 34)
+                : new Rect(0, BassMascot.RimHeadroom, beat.Width, 34);
+            beat.Place(new(musicRim, earsOnly ? room : Math.Min(8.2, room + 2.5), 1, 0, _bassGaze.Value, sleep, blink, smile,
+                Gesture: gesture, EarsOnly: earsOnly));
         }
     }
 }

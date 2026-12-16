@@ -139,6 +139,20 @@ static class Settings
     static bool _seekGlow = ReadSwitch(nameof(SeekGlow));
     static bool _glass = ReadSwitch(nameof(Glass), true);
     static bool _bass = ReadSwitch(nameof(Bass), false);
+    static bool _musicBassEarsOnly = ReadSwitch(nameof(MusicBassEarsOnly), false);
+    static bool _discordBassEarsOnly = ReadSwitch(nameof(DiscordBassEarsOnly), false);
+
+    public static bool MusicBassEarsOnly
+    {
+        get => _musicBassEarsOnly;
+        set => Write(nameof(MusicBassEarsOnly), _musicBassEarsOnly = value);
+    }
+
+    public static bool DiscordBassEarsOnly
+    {
+        get => _discordBassEarsOnly;
+        set => Write(nameof(DiscordBassEarsOnly), _discordBassEarsOnly = value);
+    }
 
     public static bool Bass
     {

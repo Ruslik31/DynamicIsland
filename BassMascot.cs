@@ -13,7 +13,7 @@ public sealed class BassMascot : FrameworkElement
     internal const double FaceInset = 36;
     internal const double RimHeadroom = 9;
     internal readonly record struct Pose(Rect Pill, double Gap, double Music, double Clock, double Gaze,
-        double Sleep, double Blink, double Smile, PullLayout Pull = default, BassGesture.Frame Gesture = default);
+        double Sleep, double Blink, double Smile, PullLayout Pull = default, BassGesture.Frame Gesture = default, double FaceX = 0, bool EarsOnly = false);
 
     internal readonly record struct PullLayout(double Stack, double Lift, double Zoom)
     {
@@ -229,10 +229,10 @@ public sealed class BassMascot : FrameworkElement
         dc.PushTransform(_origin);
         DrawEars(dc, half, playing);
 
-        if (!Activity)
+        if (!Activity && !_pose.EarsOnly)
         {
             PullLayout pull = _pose.Pull;
-            double x = (23 * clock + 2.3 * _pose.Gaze) * (1 - pull.Stack);
+            double x = _pose.FaceX + (23 * clock + 2.3 * _pose.Gaze) * (1 - pull.Stack);
             double look = g.Look * (1 - clock);
             double sway = playing * _dance.Sway;
             double nod = playing * _dance.Nod;

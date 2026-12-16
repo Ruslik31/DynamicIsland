@@ -67,7 +67,7 @@ public partial class MainWindow : Window
         [View.VoiceBig] = new(360, 170, 38),
         [View.Message] = new(340, 72, 31),
         [View.Discord] = new(300, 340, 34),
-        [View.DiscordVoice] = new(340, 376, 34),
+        [View.DiscordVoice] = new(340, 416, 34),
         [View.DiscordMessages] = new(340, 298, 34),
     };
 
@@ -196,7 +196,7 @@ public partial class MainWindow : Window
         _springs =
         [
             _width, _height, _radius, _scale, _offsetY, _userScale, _topGap, _bubbleSplit, _bubbleScale, _bubbleGrow, _islandShift, _islandShiftY, _bubbleDrag, _bubbleDragY, _musicBubbleWidth, _bubbleMusic, _bubbleRecord, _bubbleTimer, _bubbleShelf, _bubbleUpdate, _shelfBubbleWidth, _normalTransition, _bottomMusicScale, _bottomMusicWidth,
-            _bassShown, _bassMusic, _bassClock, _bassGaze, _bassSleep, _pullHandleAlpha, _pullHandleWidth, _pullHandleHeight, _pullHandleOffsetY, _pullHandleDriftX, _edgeShown, _edgePull,
+            _bassShown, _bassMusic, _bassClock, _bassGaze, _bassSleep, _discordBassMotion.Sleep, _discordBassMotion.Gaze, _pullHandleAlpha, _pullHandleWidth, _pullHandleHeight, _pullHandleOffsetY, _pullHandleDriftX, _edgeShown, _edgePull,
             _shelfScroll, _lookScroll, _updateNotesScroll, _volumeOvershoot, _moveX, _coverScale, _coverSnapX, _coverSnapY, _lyricSnapX, _lyricSnapY, .. _spotSprings,
         ];
         _timerTint = new SolidColorBrush(_orange.Color);
@@ -543,6 +543,7 @@ public partial class MainWindow : Window
     {
         long now = _clock.ElapsedMilliseconds;
         if (_bassShown.Target > 0) TickBass(now / 1000d);
+        if (_discordBass != null) TickDiscordBass(now / 1000d);
         if (App.Preview)
         {
             if (now >= _nextClock)

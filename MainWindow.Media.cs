@@ -236,6 +236,7 @@ public partial class MainWindow
     {
         _spectrum.Active = IsEqVisible && _media.IsPlaying && !Settings.Economy;
         AimBass();
+        AimDiscordBass(_clock.Elapsed.TotalSeconds);
         UpdateTickRate();
         if ((!ShowingMusicBass && !HasCompanionBass) || !_media.IsPlaying) AdvanceMusicBass(false, 0);
         Eq.SetVisible(!Settings.GameMode && !ShowingActivityRing && !ShowingMusicBass);

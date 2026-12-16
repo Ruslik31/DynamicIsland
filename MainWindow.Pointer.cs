@@ -31,6 +31,7 @@ public partial class MainWindow
     {
         _hovered = true;
         if (_bassShown.Target > 0) GreetBass();
+        if (HasVoiceBass && BassMotionAllowed) _discordBassMotion.Greet(_clock.Elapsed.TotalSeconds);
         _shrinkGraceUntil = 0;
         _collapseTimeout.Cancel();
         UpdateTargets();
@@ -68,9 +69,11 @@ public partial class MainWindow
     void Root_MouseMove(object sender, MouseEventArgs e)
     {
         StirLyrics();
-        if (_hovered && _bassShown.Target > 0)
+        if (_hovered && (_bassShown.Target > 0 || HasVoiceBass))
         {
-            _bassGaze.Target = Math.Clamp((e.GetPosition(Island).X - HostWidth / 2) / Math.Max(1, _width.Value / 2), -1, 1);
+            double gaze = Math.Clamp((e.GetPosition(Island).X - HostWidth / 2) / Math.Max(1, _width.Value / 2), -1, 1);
+            if (_bassShown.Target > 0) _bassGaze.Target = gaze;
+            if (HasVoiceBass) _discordBassMotion.Gaze.Target = gaze;
             StartShapeLoop();
         }
         if (_grab == Grab.None) return;
