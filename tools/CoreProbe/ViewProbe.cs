@@ -14,6 +14,28 @@ static class ViewProbe
 
     static Rect MascotInk(BassMascot mascot) => mascot.DrawingBounds();
 
+    static void CheckEarRegion(MainWindow window, BassMascot mascot, BassMascot.Pose pose, double? center = null)
+    {
+        var hwnd = new WindowInteropHelper(window).Handle;
+        _ = MascotInk(mascot);
+        if (center is double x)
+        {
+            Point gap = mascot.PointToScreen(new(x, pose.Pill.Top - 3.5));
+            Point body = mascot.PointToScreen(new(x, pose.Pill.Top + 8));
+            if (!Native.OutsideShape(hwnd, (int)gap.X, (int)gap.Y) ||
+                Native.OutsideShape(hwnd, (int)body.X, (int)body.Y))
+                throw new Exception("The native island region captures input between the ears or lost its body");
+        }
+        foreach (string field in new[] { "_leftEar", "_rightEar" })
+        {
+            var matrix = (MatrixTransform)typeof(BassMascot).GetField(field, Hidden)!.GetValue(mascot)!;
+            var ear = matrix.Transform(new Point(-3, -4));
+            Point spot = mascot.PointToScreen(ear + new Vector(pose.Pill.Left + pose.Pill.Width / 2, pose.Pill.Top));
+            if (Native.OutsideShape(hwnd, (int)spot.X, (int)spot.Y))
+                throw new Exception($"Native region clipped {field} at {spot} in {pose.Pill}");
+        }
+    }
+
     static bool DrawsMascot(BassMascot mascot)
     {
         int width = (int)Math.Ceiling(mascot.ActualWidth), height = (int)Math.Ceiling(mascot.ActualHeight);
@@ -74,6 +96,7 @@ static class ViewProbe
 
     public static int Run()
     {
+        App.PreviewAutoExit = false;
         var app = new App();
         app.InitializeComponent();
         bool finished = false;
@@ -317,6 +340,10 @@ static class ViewProbe
                     const BindingFlags settingsPrivate = BindingFlags.Static | BindingFlags.NonPublic;
                     var voiceEars = typeof(Settings).GetField("_discordBassEarsOnly", settingsPrivate)!;
                     var musicEars = typeof(Settings).GetField("_musicBassEarsOnly", settingsPrivate)!;
+                    var musicSmall = typeof(Settings).GetField("_musicSmallEars", settingsPrivate)!;
+                    var voiceSmall = typeof(Settings).GetField("_discordSmallEars", settingsPrivate)!;
+                    musicSmall.SetValue(null, false);
+                    voiceSmall.SetValue(null, false);
                     voiceEars.SetValue(null, false);
                     musicEars.SetValue(null, false);
                     var showBass = type.GetMethod("ShowIdleBass", Hidden)!;
@@ -402,11 +429,8 @@ static class ViewProbe
                     var pillRect = (Rect)type.GetField("_pillRect", Hidden)!.GetValue(window)!;
                     if (silhouette.Top > pillRect.Top - 1 || silhouette.Left < pillRect.Right - 78)
                         throw new Exception($"Bass ears do not peek above the music rim: top={silhouette.Top:F1}, rim={pillRect.Top:F1}");
-                    var dpi = VisualTreeHelper.GetDpi(window).DpiScaleY;
-                    Point earRow = window.Island.TransformToAncestor(window).Transform(new(silhouette.Left + 8, silhouette.Top + .3));
-                    var nativeRegion = ((int L, int T, int R, int B, int Rad)[])type.GetField("_region", Hidden)!.GetValue(window)!;
-                    if (!nativeRegion.Any(r => r.L < earRow.X * dpi && r.R > earRow.X * dpi && r.T < earRow.Y * dpi && r.B > earRow.Y * dpi))
-                        throw new Exception("Music Bass ears are outside the native window region");
+
+                    CheckEarRegion(window, musicBass, (BassMascot.Pose)poseField.GetValue(musicBass)!);
                     var musicAccent = window.Eq.Fill;
                     musicAccent.BeginAnimation(SolidColorBrush.ColorProperty, null);
                     musicAccent.Color = Colors.OrangeRed;
@@ -488,8 +512,11 @@ static class ViewProbe
                         musicBass.IsVisible)
                         throw new Exception("Enabled Bass did not show a preview by its setting");
                     var musicSegments = (Segments)lookPage.FindName("MusicBassSegments");
-                    if (musicSegments.Parent != settingsSlot.Parent || musicSegments.Labels != "Выкл|Кот|Ушки")
-                        throw new Exception("Music Bass preview and three-way mode are not on the same row");
+                    if (musicSegments.Parent != settingsSlot.Parent || musicSegments.Labels != "Выкл|Кот|Мал.|Бол.")
+                        throw new Exception("Music Bass preview and four-way mode are not on the same row");
+                    if (settingsSlot.TranslatePoint(new(settingsSlot.ActualWidth, 0), (UIElement)settingsSlot.Parent).X >
+                        musicSegments.TranslatePoint(new(0, 0), (UIElement)musicSegments.Parent).X)
+                        throw new Exception("Music Bass preview overlaps the mode choices");
                     if (!DrawsMascot((BassMascot)settingsSlot.Children.OfType<System.Windows.Controls.Viewbox>().Single().Child))
                         throw new Exception("The Bass settings preview is blank");
                     morph.Invoke(window, [voice]);
@@ -576,9 +603,13 @@ static class ViewProbe
                     if (discordPreview == null || !discordPreview.IsVisible || !DrawsMascot(discordPreview) ||
                         !ReferenceEquals(discordPreview.Tint, callBass.Tint) ||
                         window.DiscordBassPreviewSlot.Parent != window.DiscordBassSegments.Parent ||
-                        window.DiscordBassSegments.Labels != "Выкл|Кот|Ушки")
+                        window.DiscordBassSegments.Labels != "Выкл|Кот|Мал.|Бол.")
                         throw new Exception("Discord settings are missing the in-row tinted Bass preview or the mode selector");
-                    Console.WriteLine("PASS both settings combine a three-way mode and tinted preview on one row");
+                    if (window.DiscordBassPreviewSlot.TranslatePoint(new(window.DiscordBassPreviewSlot.ActualWidth, 0),
+                        (UIElement)window.DiscordBassPreviewSlot.Parent).X >
+                        window.DiscordBassSegments.TranslatePoint(new(0, 0), (UIElement)window.DiscordBassSegments.Parent).X)
+                        throw new Exception("Discord Bass preview overlaps the mode choices");
+                    Console.WriteLine("PASS both settings combine a four-way mode and tinted preview on one row");
                     // Exercise both companion formats from a real WPF call layout with local demo input.
                     foreach (var flag in new[] { "_discordEnabled", "_discordVoice", "_discordMusicBubble", "_music" })
                         typeof(Settings).GetField(flag, settingsPrivate)!.SetValue(null, true);
@@ -653,10 +684,25 @@ static class ViewProbe
                         window.NormalLyricBox.Margin.Right != 41 || !callBass.IsVisible ||
                         ((BassMascot.Pose)poseField.GetValue(callBass)!).EarsOnly)
                         throw new Exception("Music ears did not span the companion island independently of the call");
+                    double soloGap = topGap.Target;
+                    musicSmall.SetValue(null, true);
+                    topGap.Snap(24);
+                    applyShape.Invoke(window, null);
+                    window.UpdateLayout();
+                    applyShape.Invoke(window, null);
+                    var smallCompanion = (BassMascot.Pose)poseField.GetValue(bottomMusicBass)!;
+                    if (Settings.MusicBassMode != BassDisplayMode.SmallEars || Settings.DiscordSmallEars ||
+                        !smallCompanion.EarsOnly || smallCompanion.Gap != 8.2 || smallCompanion.Pill.Width != musicPose.Pill.Width)
+                        throw new Exception("Small companion music ears changed voice settings or didn't retain the full span");
+                    CheckEarRegion(window, bottomMusicBass, smallCompanion, smallCompanion.Pill.Width / 2);
+                    musicSmall.SetValue(null, false);
                     morph.Invoke(window, [media]);
                     await Task.Delay(550);
                     var fullMusic = (BassMascot)dancing.GetValue(window)!;
-                    double soloGap = topGap.Target;
+                    type.GetField("_gesture", Hidden)!.SetValue(window, default(BassGesture));
+                    type.GetField("_blinkAt", Hidden)!.SetValue(window, -1d);
+                    type.GetField("_greetAt", Hidden)!.SetValue(window, -1d);
+                    ((Spring)type.GetField("_bassSleep", Hidden)!.GetValue(window)!).Snap(0);
                     foreach (double configuredGap in new[] { 0d, 8d, 24d })
                     {
                         topGap.Snap(configuredGap);
@@ -671,6 +717,7 @@ static class ViewProbe
                             throw new Exception($"Solo music ears are smaller than companion ears or clipped at gap {configuredGap}: room={soloPose.Gap:F1}, companion={musicPose.Gap:F1}, ink={soloInk}");
                         if (configuredGap == 8)
                         {
+
                             var savedTint = fullMusic.Tint;
                             try
                             {
@@ -682,10 +729,7 @@ static class ViewProbe
                             }
                             finally { fullMusic.Tint = savedTint; }
                         }
-                        var region = ((int L, int T, int R, int B, int Rad)[])type.GetField("_region", Hidden)!.GetValue(window)!;
-                        if (!region.Any(r => r.T <= soloScreenInk.Top * dpi && r.B > rim.Y * dpi - 2 &&
-                            r.L <= soloScreenInk.Left * dpi && r.R >= soloScreenInk.Right * dpi))
-                            throw new Exception("Solo music ears extend outside the native window region");
+                        CheckEarRegion(window, fullMusic, soloPose, soloPose.Pill.Left + soloPose.Pill.Width / 2);
                     }
                     Console.WriteLine("PASS solo ears match the lower companion headroom; both render above the rim at the default gap");
                     topGap.Snap(soloGap);
@@ -694,6 +738,36 @@ static class ViewProbe
                     if (!fullMusic.IsVisible || !fullMusicPose.EarsOnly || fullMusicPose.Pill.Width < 190 ||
                         MascotInk(fullMusic).Bottom > fullMusicPose.Pill.Top + 2 || window.LyricBox.Margin.Right != 41)
                         throw new Exception("Main music ears-only mode left a face or an empty lyrics gap");
+
+                    topGap.Snap(0);
+                    musicSmall.SetValue(null, true);
+                    applyShape.Invoke(window, null);
+                    window.UpdateLayout();
+                    applyShape.Invoke(window, null);
+                    var smallSolo = (BassMascot.Pose)poseField.GetValue(fullMusic)!;
+                    if (smallSolo.Gap is < 8 or > 8.3 || MascotInk(fullMusic).Height >= 9)
+                        throw new Exception("Small solo ears have the wrong size");
+                    CheckEarRegion(window, fullMusic, smallSolo, smallSolo.Pill.Left + smallSolo.Pill.Width / 2);
+
+                    voiceEars.SetValue(null, true);
+                    voiceSmall.SetValue(null, true);
+                    discordBass.Invoke(window, [false]);
+                    foreach (var callView in new[] { voiceCompact, voice })
+                    {
+                        morph.Invoke(window, [callView]);
+                        await Task.Delay(425);
+                        var smallVoice = (BassMascot.Pose)poseField.GetValue(callBass)!;
+                        if (!callBass.IsVisible || Settings.DiscordBassMode != BassDisplayMode.SmallEars ||
+                            !smallVoice.EarsOnly || smallVoice.Gap is < 8 or > 8.3 || window.VoiceBassSlot.IsVisible)
+                            throw new Exception($"Small Discord ears have the wrong size or reserve a face slot in {callView}: {smallVoice.Gap}");
+                        CheckEarRegion(window, callBass, smallVoice, smallVoice.Pill.Left + smallVoice.Pill.Width / 2);
+                    }
+                    Console.WriteLine("PASS small ears in solo music, companion music and both Discord layouts; native gap passes input");
+                    voiceEars.SetValue(null, false);
+                    voiceSmall.SetValue(null, false);
+                    musicSmall.SetValue(null, false);
+                    topGap.Snap(soloGap);
+                    discordBass.Invoke(window, [true]);
 
                     var voiceMotion = new DiscordBassMotion();
                     voiceMotion.Aim(0, true, false, false);

@@ -164,7 +164,6 @@ public partial class MainWindow
         {
             rest.Opacity = shown * (1 - .5 * Math.Clamp((pill.Height - 34) / 100, 0, 1));
             rest.Place(new(pill, room, 0, reveal, _bassGaze.Value, sleep, blink, smile, pull, gesture));
-            _bassOverhang = EarOverhang(pill, room);
         }
         if (music && _musicBass is { } beat)
         {
@@ -176,11 +175,10 @@ public partial class MainWindow
             {
                 Canvas.SetLeft(beat, 0);
                 Canvas.SetTop(beat, 0);
-                _bassOverhang = EarOverhang(pill, room);
             }
             var musicRim = earsOnly ? new Rect(pill.Left, pill.Top, pill.Width, 34)
                 : new Rect(0, BassMascot.RimHeadroom, beat.Width, 34);
-            beat.Place(new(musicRim, earsOnly ? room : Math.Min(8.2, room + 2.5), 1, 0, _bassGaze.Value, sleep, blink, smile,
+            beat.Place(new(musicRim, earsOnly ? EarGap(room, Settings.MusicSmallEars) : Math.Min(SmallEarHeadroom, room + 2.5), 1, 0, _bassGaze.Value, sleep, blink, smile,
                 Gesture: gesture, EarsOnly: earsOnly));
         }
     }

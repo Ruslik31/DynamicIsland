@@ -54,6 +54,8 @@ public partial class MainWindow
     Rect _pillRect = Rect.Empty, _bubbleRect = Rect.Empty, _growFrom = Rect.Empty;
     readonly List<(int L, int T, int R, int B, int Rad)> _pieces = new(5);
     (int L, int T, int R, int B, int Rad)[] _region = [];
+    readonly List<Native.EarRegion> _earPieces = new(6);
+    Native.EarRegion[] _earRegion = [];
     readonly Spring _bubbleGrow = new(0, 300, 24), _islandShift = new(0, 300, 24), _normalTransition = new(Settings.DiscordMusicState == DiscordMusicState.Normal ? 1 : 0, 240, 24), _bottomMusicScale = new(1, 320, 20), _bottomMusicWidth = new(CompactMediaWidth, 280, 28);
     bool _bottomMusicHovered, _bottomMusicPressed, _bottomMusicDragging, _bottomMusicDropToCompact;
     double _bottomMusicDownX, _bottomMusicDownY;
@@ -347,9 +349,11 @@ public partial class MainWindow
         {
             // The lower companion has this space naturally. The solo pill is next to the screen edge.
             double earVisibility = Math.Clamp((54 - h) / 20, 0, 1);
-            double earGap = FullEarHeadroom * scale + EarScreenInset / size;
+            double earGap = EarGap(FullEarHeadroom, Settings.MusicSmallEars) * scale + EarScreenInset / size;
             topGap += Math.Max(0, earGap - topGap) * earVisibility;
         }
+        else if (Settings.DiscordSmallEars && HasVoiceBass)
+            topGap = Math.Max(topGap, SmallEarHeadroom * scale + EarScreenInset / size);
         RootMove.Y = _offsetY.Value + topGap;
         PlaceWindow(w);
         SharpenLyricCache(dpi);
@@ -414,20 +418,27 @@ public partial class MainWindow
         // Rendering runs before WPF arranges the new Border.Width/Height.
         // Clip the HWND to the same geometry the body will draw this frame.
         AddRegion(Island, _pillRect, Pill.CornerRadius.TopLeft, pieces, dpi);
-        AddRegion(Island, _bassOverhang, 0, pieces, dpi);
-        AddRegion(BottomMusicBassLayer, _bottomBassOverhang, 0, pieces, dpi);
-        AddRegion(SideMusicBassLayer, _sideBassOverhang, 0, pieces, dpi);
+
         if (Bubble.IsVisible) RegionPiece(Bubble, Bubble.RenderSize.Height / 2, pieces, dpi);
         if (BottomMusic.IsVisible) RegionPiece(BottomMusic, BottomMusic.RenderSize.Height / 2, pieces, dpi);
         if (PullHandle.IsVisible) RegionPiece(PullHandle, PullHandle.RenderSize.Height / 2, pieces, dpi);
         if (EdgeZone.IsVisible) RegionPiece(EdgeZone, 6, pieces, dpi);
         if (ReturnVoiceLayer.IsVisible) RegionPiece(ReturnVoiceLayer, ReturnVoiceLayer.RenderSize.Height / 2, pieces, dpi);
+        _earPieces.Clear();
+        _idleBass?.AppendEarRegions(this, dpi, _earPieces);
+        _musicBass?.AppendEarRegions(this, dpi, _earPieces);
+        _discordBass?.AppendEarRegions(this, dpi, _earPieces);
+        _sideMusicBass?.AppendEarRegions(this, dpi, _earPieces);
+        _bottomMusicBass?.AppendEarRegions(this, dpi, _earPieces);
         var next = System.Runtime.InteropServices.CollectionsMarshal.AsSpan(pieces);
-        if (next.SequenceEqual(_region)) return;
-        if (Native.SetShapeRegion(_hwnd, next))
+        var ears = System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_earPieces);
+        if (next.SequenceEqual(_region) && ears.SequenceEqual(_earRegion)) return;
+        if (Native.SetShapeRegion(_hwnd, next, ears))
         {
             if (_region.Length != next.Length) _region = next.ToArray();
             else next.CopyTo(_region);
+            if (_earRegion.Length != ears.Length) _earRegion = ears.ToArray();
+            else ears.CopyTo(_earRegion);
         }
     }
 

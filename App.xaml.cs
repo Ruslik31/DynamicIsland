@@ -12,6 +12,7 @@ public partial class App : Application
 
     Mutex? _mutex;
     internal static bool Preview { get; private set; }
+    internal static bool PreviewAutoExit { get; set; } = true;
 
     protected override void OnStartup(StartupEventArgs e)
     {

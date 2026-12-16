@@ -254,23 +254,65 @@ public sealed class BassMascot : FrameworkElement
         dc.Pop();
     }
 
+    double EarRoom => Math.Clamp(_pose.Gap - 1.4, 0, 19);
+
+    Matrix EarMatrix(int side, double half, double room, double playing)
+    {
+        var g = _pose.Gesture;
+        double flick = Math.Max(0, side * g.Ear);
+        double band = Band(side < 0 ? 0 : 4);
+        bool pocket = _pose.PocketEars || PeeksAboveRim && !ControlledPose;
+        double fold = (pocket ? .12 : .42) * _pose.Sleep + .09 * _pose.Smile + .56 * g.Yawn +
+            (pocket ? .12 : .32) * playing * (1 - band) + .38 * flick;
+        if (side > 0) fold += .17 * _pose.Blink;
+        fold = Math.Min(.86, fold);
+        double h = room * (1 - fold);
+        double tip = half * .58 + 4 * fold + 2 * flick + side * 2 * g.Shake;
+        return new Matrix(side * (10 + .5 * h) / 14, 0, 0, h / 8, side * tip, 0);
+    }
+
+    internal void AppendEarRegions(Visual window, double dpi, List<Native.EarRegion> regions)
+    {
+        double room = EarRoom;
+        if (!IsVisible || Opacity <= .02 || _pose.Pill.Width < 64 || room <= 1 ||
+            VisualTreeHelper.GetParent(this) is not System.Windows.Controls.Canvas layer) return;
+        var toWindow = layer.TransformToAncestor(window);
+        double left = System.Windows.Controls.Canvas.GetLeft(this);
+        double top = System.Windows.Controls.Canvas.GetTop(this);
+        var pill = _pose.Pill;
+        var origin = new Vector(pill.Left + pill.Width / 2 + (double.IsNaN(left) ? 0 : left),
+            pill.Top + (double.IsNaN(top) ? 0 : top));
+        double playing = _pose.Music * (1 - _pose.Sleep);
+        for (int side = -1; side <= 1; side += 2)
+        {
+            var ear = EarMatrix(side, pill.Width / 2, room, playing);
+            Point Pixel(double x, double y)
+            {
+                var point = toWindow.Transform(ear.Transform(new Point(x, y)) + origin);
+                return new(point.X * dpi, point.Y * dpi);
+            }
+            // A tight hull around the stroked shell, with no slab between the two ears.
+            var a = Pixel(-15.4, 1.2);
+            var b = Pixel(-2.8, -8.35);
+            var c = Pixel(1.7, -8.35);
+            var d = Pixel(4.6, 1.2);
+            double centerX = (a.X + b.X + c.X + d.X) / 4;
+            double centerY = (a.Y + b.Y + c.Y + d.Y) / 4;
+            int Out(double p, double center) => (int)(p < center ? Math.Floor(p) : Math.Ceiling(p));
+            regions.Add(new(Out(a.X, centerX), Out(a.Y, centerY), Out(b.X, centerX), Out(b.Y, centerY),
+                Out(c.X, centerX), Out(c.Y, centerY), Out(d.X, centerX), Out(d.Y, centerY)));
+        }
+    }
+
     void DrawEars(DrawingContext dc, double half, double playing)
     {
-        double room = Math.Clamp(_pose.Gap - 1.4, 0, 19);
+        double room = EarRoom;
         if (room <= 1) return;
         for (int side = -1; side <= 1; side += 2)
         {
             BassGesture.Frame g = _pose.Gesture;
-            double flick = Math.Max(0, side * g.Ear);
-            double band = Band(side < 0 ? 0 : 4);
-            double fold = (_pose.PocketEars || PeeksAboveRim && !ControlledPose ? .12 : .42) * _pose.Sleep + .09 * _pose.Smile + .56 * g.Yawn +
-                (_pose.PocketEars || PeeksAboveRim && !ControlledPose ? .12 : .32) * playing * (1 - band) + .38 * flick;
-            if (side > 0) fold += .17 * _pose.Blink;
-            fold = Math.Min(.86, fold);
-            double h = room * (1 - fold);
-            double tip = half * .58 + 4 * fold + 2 * flick + side * 2 * g.Shake;
             MatrixTransform ear = side < 0 ? _leftEar : _rightEar;
-            ear.Matrix = new Matrix(side * (10 + .5 * h) / 14, 0, 0, h / 8, side * tip, 0);
+            ear.Matrix = EarMatrix(side, half, room, playing);
             dc.PushTransform(ear);
             dc.DrawGeometry(Brushes.Black, _pose.PocketEars || PeeksAboveRim && !ControlledPose ? EarEdge : IdleEarEdge, Shell);
             dc.PushOpacity(.78);

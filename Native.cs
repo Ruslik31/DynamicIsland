@@ -44,6 +44,9 @@ static partial class Native
     struct POINT { public int X, Y; }
 
     [StructLayout(LayoutKind.Sequential)]
+    internal readonly record struct EarRegion(int AX, int AY, int BX, int BY, int CX, int CY, int DX, int DY);
+
+    [StructLayout(LayoutKind.Sequential)]
     struct MONITORINFO { public int cbSize; public RECT rcMonitor, rcWork; public uint dwFlags; }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -85,6 +88,7 @@ static partial class Native
     [DllImport("user32.dll")] static extern IntPtr GetShellWindow();
     [DllImport("gdi32.dll")] static extern IntPtr CreateRectRgn(int left, int top, int right, int bottom);
     [DllImport("gdi32.dll")] static extern IntPtr CreateRoundRectRgn(int left, int top, int right, int bottom, int widthEllipse, int heightEllipse);
+    [DllImport("gdi32.dll")] static extern IntPtr CreatePolygonRgn(in EarRegion polygon, int count, int fillMode);
     [DllImport("gdi32.dll")] static extern int CombineRgn(IntPtr dest, IntPtr src1, IntPtr src2, int mode);
     [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr obj);
     [DllImport("user32.dll")] static extern int SetWindowRgn(IntPtr hwnd, IntPtr region, bool redraw);
@@ -219,7 +223,8 @@ static partial class Native
         finally { DeleteObject(region); }
     }
 
-    public static bool SetShapeRegion(IntPtr hwnd, ReadOnlySpan<(int L, int T, int R, int B, int Rad)> pieces)
+    public static bool SetShapeRegion(IntPtr hwnd, ReadOnlySpan<(int L, int T, int R, int B, int Rad)> pieces,
+        ReadOnlySpan<EarRegion> ears)
     {
         IntPtr region = CreateRectRgn(0, 0, 0, 0);
         if (region == IntPtr.Zero) return false;
@@ -229,6 +234,13 @@ static partial class Native
             {
                 if (r <= l || b <= t) continue;
                 IntPtr part = CreateRoundRectRgn(l, t, r + 1, b + 1, rad * 2, rad * 2);
+                if (part == IntPtr.Zero) return false;
+                try { if (CombineRgn(region, region, part, RGN_OR) == 0) return false; }
+                finally { DeleteObject(part); }
+            }
+            foreach (ref readonly var ear in ears)
+            {
+                IntPtr part = CreatePolygonRgn(in ear, 4, 1);
                 if (part == IntPtr.Zero) return false;
                 try { if (CombineRgn(region, region, part, RGN_OR) == 0) return false; }
                 finally { DeleteObject(part); }

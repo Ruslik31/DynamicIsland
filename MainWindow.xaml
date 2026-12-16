@@ -871,13 +871,13 @@
                                             </Grid>
                                         </Button>
                                         <Button Style="{StaticResource RowButton}" Click="MusicBassMode_Click"
-                                                AutomationProperties.HelpText="Кот Бас или только ушки на краях музыкального острова.">
+                                                AutomationProperties.HelpText="Кот Бас, только мелкие ушки или только большие ушки на музыкальном острове.">
                                             <Grid>
                                                 <local:Icon Style="{StaticResource RowIcon}" Kind="Cat"/>
                                                 <TextBlock Style="{StaticResource RowLabel}" Text="Кот Бас"/>
                                                 <Grid x:Name="BassPreviewSlot" Width="37" Height="22" HorizontalAlignment="Left"
                                                       VerticalAlignment="Center" Margin="99,0,0,0" IsHitTestVisible="False"/>
-                                                <local:Segments x:Name="MusicBassSegments" Style="{StaticResource RowSegments}" Labels="Выкл|Кот|Ушки"/>
+                                                <local:Segments x:Name="MusicBassSegments" Style="{StaticResource RowSegments}" CellPadding="4" Labels="Выкл|Кот|Мал.|Бол."/>
                                             </Grid>
                                         </Button>
                                         <Border Style="{StaticResource RowDivider}"/>
@@ -1713,13 +1713,13 @@
                             </Grid>
                         </Button>
                         <Button Style="{StaticResource RowButton}" Click="DiscordBassMode_Click"
-                                AutomationProperties.HelpText="Кот Бас или только ушки на краях острова звонка.">
+                                AutomationProperties.HelpText="Кот Бас, только мелкие ушки или только большие ушки на острове звонка.">
                             <Grid>
                                 <local:Icon Style="{StaticResource RowIcon}" Kind="Cat"/>
                                 <TextBlock Style="{StaticResource RowLabel}" Text="Бас в звонке"/>
-                                <Grid x:Name="DiscordBassPreviewSlot" Width="37" Height="22" HorizontalAlignment="Left"
-                                      VerticalAlignment="Center" Margin="114,0,0,0" IsHitTestVisible="False"/>
-                                <local:Segments x:Name="DiscordBassSegments" Style="{StaticResource RowSegments}" Labels="Выкл|Кот|Ушки"/>
+                                <Grid x:Name="DiscordBassPreviewSlot" Width="33" Height="22" HorizontalAlignment="Left"
+                                      VerticalAlignment="Center" Margin="106,0,0,0" IsHitTestVisible="False"/>
+                                <local:Segments x:Name="DiscordBassSegments" Style="{StaticResource RowSegments}" CellPadding="2" Labels="Выкл|Кот|Мал.|Бол."/>
                             </Grid>
                         </Button>
                         <Button Style="{StaticResource RowButton}" Click="DiscordSpeaking_Click">

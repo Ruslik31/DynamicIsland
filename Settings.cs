@@ -63,7 +63,7 @@ enum DiscordMusicState
 
 enum BassDisplayMode
 {
-    Off, Cat, Ears
+    Off, Cat, SmallEars, Ears
 }
 
 enum CompactProgress
@@ -160,24 +160,37 @@ static class Settings
         if (!ears && next.Ears) Write(earsKey, ears = true);
     }
 
+    static bool _musicSmallEars = ReadSwitch(nameof(MusicSmallEars), false);
+    static bool _discordSmallEars = ReadSwitch(nameof(DiscordSmallEars), false);
+    internal static bool MusicSmallEars => MusicBassEarsOnly && _musicSmallEars;
+    internal static bool DiscordSmallEars => DiscordBassEarsOnly && _discordSmallEars;
+
     internal static BassDisplayMode MusicBassMode
     {
-        get => MusicBassEarsOnly ? BassDisplayMode.Ears : Bass ? BassDisplayMode.Cat : BassDisplayMode.Off;
+        get => MusicBassEarsOnly ? (_musicSmallEars ? BassDisplayMode.SmallEars : BassDisplayMode.Ears) : Bass ? BassDisplayMode.Cat : BassDisplayMode.Off;
         set
         {
             if (value == BassDisplayMode.Cat) Bass = true;
-            else if (value == BassDisplayMode.Ears) MusicBassEarsOnly = true;
+            else if (value is BassDisplayMode.Ears or BassDisplayMode.SmallEars)
+            {
+                Write(nameof(MusicSmallEars), _musicSmallEars = value == BassDisplayMode.SmallEars);
+                MusicBassEarsOnly = true;
+            }
             else { Bass = false; MusicBassEarsOnly = false; }
         }
     }
 
     internal static BassDisplayMode DiscordBassMode
     {
-        get => DiscordBassEarsOnly ? BassDisplayMode.Ears : DiscordBass ? BassDisplayMode.Cat : BassDisplayMode.Off;
+        get => DiscordBassEarsOnly ? (_discordSmallEars ? BassDisplayMode.SmallEars : BassDisplayMode.Ears) : DiscordBass ? BassDisplayMode.Cat : BassDisplayMode.Off;
         set
         {
             if (value == BassDisplayMode.Cat) DiscordBass = true;
-            else if (value == BassDisplayMode.Ears) DiscordBassEarsOnly = true;
+            else if (value is BassDisplayMode.Ears or BassDisplayMode.SmallEars)
+            {
+                Write(nameof(DiscordSmallEars), _discordSmallEars = value == BassDisplayMode.SmallEars);
+                DiscordBassEarsOnly = true;
+            }
             else { DiscordBass = false; DiscordBassEarsOnly = false; }
         }
     }

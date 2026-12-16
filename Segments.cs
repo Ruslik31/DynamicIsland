@@ -12,7 +12,7 @@ namespace DynamicIsland;
 public sealed class Segments : FrameworkElement
 {
     const double FontSize = 12;
-    const double CellPadding = 7, KnobInset = 2;
+    const double KnobInset = 2;
     const double TrackRadius = 9, KnobRadius = 7;
     const double TrackOpacity = 0.1, KnobOpacity = 0.22;
     const double RestingText = 0.6;
@@ -42,6 +42,8 @@ public sealed class Segments : FrameworkElement
         _loop = new FrameLoop(Advance);
         Loaded += (_, _) => AttachToRow();
     }
+
+    public double CellPadding { get; set; } = 7;
 
     public string Labels
     {

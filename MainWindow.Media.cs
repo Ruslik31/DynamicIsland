@@ -145,7 +145,7 @@ public partial class MainWindow
         if (!Settings.Rim) return null;
         return _view switch
         {
-            View.Media or View.Toast or View.MediaBig when _media.HasTrack && (_cover != null || Settings.Accent != null)
+            View.Media or View.Toast or View.MediaBig or View.Karaoke when _media.HasTrack && (_cover != null || Settings.Accent != null)
                 => Settings.Accent is { } own ? CoverPalette.Around(own) : _media.Palette,
             View.Voice or View.VoiceBig when _musicBubbleWanted && _media.HasTrack && (_cover != null || Settings.Accent != null)
                 => Settings.Accent is { } own ? CoverPalette.Around(own) : _media.Palette,
@@ -267,6 +267,8 @@ public partial class MainWindow
             if (_musicBass is { IsVisible: true } beat) beat.InvalidateVisual();
             if (_sideMusicBass is { IsVisible: true } side) side.InvalidateVisual();
             if (_bottomMusicBass is { IsVisible: true } bottom) bottom.InvalidateVisual();
+            if (ShowingMusicBass || HasCompanionBass)
+                UpdateWindowRegion(VisualTreeHelper.GetDpi(this).DpiScaleY);
         }
         if (BubbleMusicShown)
         {

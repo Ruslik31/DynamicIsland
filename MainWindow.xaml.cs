@@ -389,6 +389,7 @@ public partial class MainWindow : Window
         if (App.Preview)
         {
             _discord.StartDemo(withMessage: false);
+            if (!App.PreviewAutoExit) return;
             if (Environment.GetCommandLineArgs().Contains("--motion"))
             {
                 for (int i = 0; i < 4; i++)
