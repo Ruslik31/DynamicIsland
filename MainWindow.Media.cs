@@ -233,7 +233,8 @@ public partial class MainWindow
     void SyncEq()
     {
         _spectrum.Active = IsEqVisible && _media.IsPlaying && !Settings.Economy;
-        Eq.SetVisible(!Settings.GameMode);
+        Eq.SetVisible(!Settings.GameMode && !ShowingActivityRing);
+        ActivityHit.SetVisible(ShowingActivityRing);
         BubbleEq.SetVisible(!Settings.GameMode);
         NormalEq.SetVisible(!Settings.GameMode);
         if (IsEqVisible) _eqLoop.Start();
@@ -350,6 +351,8 @@ public partial class MainWindow
         Eq.Open = _barsOpen.Value;
         EqMove.X = pill.Right - _barsRight.Value - eqW;
         EqMove.Y = _barsCenterY.Value - eqH / 2;
+        ActivityMove.X = EqMove.X + (eqW - ActivityHit.Width) / 2;
+        ActivityMove.Y = _barsCenterY.Value - ActivityHit.Height / 2;
     }
 
     void Play_Click(object sender, RoutedEventArgs e) => _media.TogglePlay();

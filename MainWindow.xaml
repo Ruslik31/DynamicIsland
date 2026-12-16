@@ -647,6 +647,8 @@
                                     <Grid>
                                         <local:Icon Style="{StaticResource RowIcon}" Kind="Folder"/>
                                         <TextBlock Style="{StaticResource RowLabel}" Text="Текущие операции"/>
+                                        <TextBlock x:Name="ActivityCount" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                                   Foreground="{StaticResource Dim}" Margin="0,0,20,0"/>
                                         <local:Icon Style="{StaticResource RowChevron}"/>
                                     </Grid>
                                 </Button>
@@ -1130,6 +1132,22 @@
                 </Grid.Resources>
                 <local:Aura x:Name="CompactGlow" Height="34" VerticalAlignment="Top" HorizontalAlignment="Center" IsHitTestVisible="False" Visibility="Collapsed"/>
 
+                <Grid x:Name="ActivityView" Width="242" Height="34" HorizontalAlignment="Center" VerticalAlignment="Top"
+                      Background="Transparent" AutomationProperties.Name="Текущие операции">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="36"/>
+                        <ColumnDefinition/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <local:ActivityIndicator x:Name="LiveIndicator" Width="19" Height="19" Margin="5,0,0,0"/>
+                    <TextBlock x:Name="LiveName" Grid.Column="1" VerticalAlignment="Center" FontSize="13"
+                               FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock x:Name="LiveMore" Grid.Column="2" Margin="4,0,0,0" VerticalAlignment="Center"
+                               FontSize="12" Foreground="{StaticResource Dim}"/>
+                    <TextBlock x:Name="LiveValue" Grid.Column="3" Margin="8,0,14,0" VerticalAlignment="Center"
+                               FontSize="12" Foreground="{StaticResource Green}"/>
+                </Grid>
                 <Grid x:Name="IdleView" Width="118" Height="34" HorizontalAlignment="Center" VerticalAlignment="Top">
                     <local:Digits x:Name="IdleClock" Text="00:00" FontSize="13.5" FontWeight="SemiBold"
                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
@@ -1944,6 +1962,14 @@
                         <TranslateTransform x:Name="ArtRingMove"/>
                     </local:CoverRing.RenderTransform>
                 </local:CoverRing>
+                <Border x:Name="ActivityHit" Width="28" Height="28" Background="Transparent" Visibility="Collapsed"
+                        Cursor="Hand" AutomationProperties.Name="Текущие операции"
+                        MouseLeftButtonDown="ActivityRing_Down" MouseLeftButtonUp="ActivityRing_Click">
+                    <Border.RenderTransform>
+                        <TranslateTransform x:Name="ActivityMove"/>
+                    </Border.RenderTransform>
+                    <local:ActivityIndicator x:Name="MediaIndicator" Width="19" Height="19"/>
+                </Border>
                 <local:Equalizer x:Name="Eq" Bars="8" Few="5" Width="21" Height="16" IsHitTestVisible="False">
                     <local:Equalizer.RenderTransform>
                         <TranslateTransform x:Name="EqMove"/>

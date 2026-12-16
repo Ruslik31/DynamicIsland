@@ -18,7 +18,7 @@ public partial class MainWindow : Window
         Idle, Media, Timer, Record, Volume, Charge, Headset, Focus, Toast, Notice, MediaBig, IdleBig, TimerBig, TimerSet, RecordBig, RecordSet,
         Menu, Settings, Look, Shelf, Weather, Place, Qr, Update, Lyrics, Loading,
         Voice, VoiceBig, Message, Discord, DiscordVoice, DiscordMessages,
-        Activities, Karaoke, Mixer, Modes,
+        Activities, Karaoke, Mixer, Modes, Activity,
     }
 
     enum Panel
@@ -54,6 +54,7 @@ public partial class MainWindow : Window
         [View.Settings] = new(320, 537, 34),
         [View.Modes] = new(368, 330, 34),
         [View.Activities] = new(340, 172, 34),
+        [View.Activity] = new(242, 34, 17),
         [View.Look] = new(352, LookHeight, 34),
         [View.Shelf] = new(380, 136, 34),
         [View.Weather] = new(340, 190, 34),
@@ -155,6 +156,7 @@ public partial class MainWindow : Window
         _views = new()
         {
             [View.Idle] = IdleView,
+            [View.Activity] = ActivityView,
             [View.Media] = MediaView,
             [View.Timer] = TimerView,
             [View.Record] = RecordView,
@@ -379,6 +381,7 @@ public partial class MainWindow : Window
         SyncGlass(false);
         PlayIntro();
         _ticker.Start();
+        SyncActivityReader();
         if (App.Preview)
         {
             _discord.StartDemo(withMessage: false);
@@ -528,7 +531,7 @@ public partial class MainWindow : Window
         if (_ticks % HeadsetReadTicks == 1) Safely(() => ReadHeadset(_audio.Device));
         Safely(() => UpdateLyric());
         Safely(UpdatePointerLyric);
-        if (_view == View.Activities && Settings.Activities) _ = ScanActivitiesAsync();
+        if (_activityReader != null) _ = ScanActivitiesAsync();
         Safely(UpdateTimer);
         Safely(UpdateRecord);
         if (_ticks % FullscreenCheckTicks == 0)
@@ -574,12 +577,13 @@ public partial class MainWindow : Window
             Panel.Karaoke => _media.HasTrack ? View.Karaoke : View.IdleBig,
             Panel.Timer or Panel.Player => MusicOn ? View.MediaBig : ShowsVoice ? View.VoiceBig : View.IdleBig,
             _ => _transientView ?? (_updater.IsUpdating ? View.Loading
-                : ShowsVoice ? View.Voice : IsMediaActive ? View.Media : _obs.Recording ? View.Record : _countdown.IsActive ? View.Timer : View.Idle),
+                : ShowsVoice ? View.Voice : IsMediaActive ? View.Media : HasActivity ? View.Activity
+                : _obs.Recording ? View.Record : _countdown.IsActive ? View.Timer : View.Idle),
         };
         if (!App.Preview && !Settings.DiscordEnabled)
         {
             if (target is View.Voice or View.VoiceBig or View.Message)
-                target = IsMediaActive ? View.Media : _obs.Recording ? View.Record : _countdown.IsActive ? View.Timer : View.Idle;
+                target = IsMediaActive ? View.Media : HasActivity ? View.Activity : _obs.Recording ? View.Record : _countdown.IsActive ? View.Timer : View.Idle;
         }
         return target == View.Toast && !MusicOn ? View.Idle : target;
     }
@@ -643,7 +647,7 @@ public partial class MainWindow : Window
         if (target == View.Mixer) RefreshMixer();
         if (target == View.Modes) ModesPage.Refresh(false);
         _view = target;
-        if (previous == View.Activities || target == View.Activities) SyncActivityReader();
+        if (target == View.Activities) ActivitiesPage.Refresh(_activityRows);
         if (target == View.Karaoke) UpdateKaraoke();
         if (target == View.MediaBig) UpdatePlayerLyrics(true);
         else ShowLyricsPlaceholder(false);

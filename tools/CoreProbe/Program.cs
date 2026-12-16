@@ -30,6 +30,7 @@ static class Program
     static int Main(string[] args)
     {
         if (args.Contains("--mixer-modes")) return MixerModeProbe.Run();
+        if (args.Contains("--activity-real-window")) return ActivityWindowProbe.Run();
         if (args.Contains("--preview")) return ViewProbe.Run();
         if (args.Contains("--pointer-lyric")) return PointerProbe.Run();
         var clock = new ManualTime();

@@ -224,6 +224,55 @@ static class ViewProbe
                     app.Shutdown();
                     return;
                 }
+                if (Environment.GetCommandLineArgs().Contains("--background-activities"))
+                {
+                    var viewType = voice.GetType();
+                    object Key(string name) => Enum.Parse(viewType, name);
+                    var configure = type.GetMethod("ConfigureActivityReader", Hidden)!;
+                    var scan = type.GetMethod("ScanActivitiesAsync", Hidden)!;
+                    var reader = type.GetField("_activityReader", Hidden)!;
+                    var next = type.GetField("_nextActivityScan", Hidden)!;
+                    int reads = 0;
+                    var sample = new LiveTask("7-Zip", "Synthetic archive", "45%", 45);
+                    Func<ActivityService> factory = () => new ActivityService(() =>
+                        Interlocked.Increment(ref reads) == 1 ? new[] { sample } : []);
+                    if (reader.GetValue(window) != null) throw new Exception("Scanning was enabled at preview startup");
+
+                    morph.Invoke(window, [Key("Idle")]);
+                    configure.Invoke(window, [true, factory]);
+                    object started = reader.GetValue(window)!;
+                    await (Task)scan.Invoke(window, null)!;
+                    if (views.Contains(Key("Activities")) || window.LiveValue.Text != "45%" || reads != 1)
+                        throw new Exception("Background scanning requires opening the activity page");
+                    morph.Invoke(window, [Key("Activity")]);
+                    await Task.Delay(350);
+                    if (!window.ActivityView.IsVisible || window.LiveName.Text != "7-Zip")
+                        throw new Exception("Archive progress is missing from the compact activity card");
+                    type.GetMethod("ToggleOpen", Hidden)!.Invoke(window, null);
+                    if (type.GetProperty("_panel", Hidden)!.GetValue(window)?.ToString() != "Activities")
+                        throw new Exception("Clicking the activity card did not select its details");
+
+                    morph.Invoke(window, [Key("Activities")]);
+                    morph.Invoke(window, [Key("Media")]);
+                    type.GetMethod("SyncEq", Hidden)!.Invoke(window, null);
+                    if (!ReferenceEquals(started, reader.GetValue(window)) ||
+                        window.ActivityHit.Visibility != Visibility.Visible || window.Eq.Visibility == Visibility.Visible ||
+                        !Equals(window.MediaIndicator.DataContext, sample))
+                        throw new Exception("Closing activities stopped scanning or lost the compact music indicator");
+                    next.SetValue(window, 0L);
+                    await (Task)scan.Invoke(window, null)!;
+                    if (reads != 2 || window.ActivityHit.Visibility == Visibility.Visible || window.LiveName.Text.Length != 0)
+                        throw new Exception("Finished background operation remained visible");
+
+                    configure.Invoke(window, [false, null]);
+                    await (Task)scan.Invoke(window, null)!;
+                    if (reads != 2 || reader.GetValue(window) != null)
+                        throw new Exception("Disabling activities did not stop scans");
+                    Console.WriteLine("PASS background operation data, compact card, click, music indicator, completion and opt-out");
+                    finished = true;
+                    app.Shutdown();
+                    return;
+                }
                 if (Environment.GetCommandLineArgs().Contains("--frames"))
                 {
                     var small = views.Keys.Cast<object>().Single(k => k.ToString() == "Voice");

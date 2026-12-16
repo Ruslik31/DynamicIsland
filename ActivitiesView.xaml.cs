@@ -24,9 +24,9 @@ public partial class ActivitiesView : UserControl
         Height = 96 + Math.Max(68, 54 * Math.Min(tasks.Length, 5));
         Hint.SetVisible(tasks.Length == 0);
         AutomationProperties.SetName(this, "Текущие операции");
-        Hint.Text = !Settings.Activities ? "Показывает окна файловых операций и незавершённые файлы в папке «Загрузки». Проверка локальная и работает только на этой панели."
+        Hint.Text = !Settings.Activities ? "Показывает окна файловых операций и незавершённые файлы из локальной папки «Загрузки», даже когда панель закрыта."
             : Settings.GameMode ? "Отслеживание приостановлено в игровом режиме."
-            : "Пока нет операций. Прогресс проверяется только пока открыта эта панель.";
+            : "Пока нет операций. Когда появится прогресс, остров покажет его сам.";
     }
 
     void Enable_Click(object sender, RoutedEventArgs e)

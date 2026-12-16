@@ -8,7 +8,7 @@ namespace DynamicIsland;
 
 sealed record LiveTask(string Name, string Subtitle, string Value, int? Percent, bool IsDownload = false, bool Waiting = false);
 
-sealed class ActivityService : IDisposable
+sealed class ActivityService(Func<LiveTask[]>? sampleSource = null) : IDisposable
 {
     static readonly Regex Progress = new(@"(?<![\d.,])(100|[0-9]{1,2})(?:[.,]\d+)?\s*%", RegexOptions.CultureInvariant);
     static readonly Guid DownloadsId = new("374DE290-123F-4565-9164-39C4925E467B");
@@ -16,6 +16,7 @@ sealed class ActivityService : IDisposable
 
     delegate bool WindowCallback(IntPtr hwnd, IntPtr state);
     [DllImport("user32.dll")] static extern bool EnumWindows(WindowCallback callback, IntPtr state);
+    [DllImport("user32.dll")] static extern bool EnumDesktopWindows(IntPtr desktop, WindowCallback callback, IntPtr state);
     [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hwnd);
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr hwnd, StringBuilder text, int length);
@@ -31,7 +32,7 @@ sealed class ActivityService : IDisposable
     int _dirty = 1;
     volatile bool _disposed;
 
-    public bool DownloadsChanged => Volatile.Read(ref _dirty) != 0;
+    public bool DownloadsChanged => Volatile.Read(ref _watcher) != null && Volatile.Read(ref _dirty) != 0;
 
     public void Dispose()
     {
@@ -72,27 +73,8 @@ sealed class ActivityService : IDisposable
     public LiveTask[] Read()
     {
         if (_disposed) return [];
-        var tasks = new List<LiveTask>();
-        var caption = new StringBuilder(512);
-        EnumWindows((hwnd, _) =>
-        {
-            if (!IsWindowVisible(hwnd) || GetClassName(hwnd, caption, caption.Capacity) == 0) return true;
-            string kind = caption.ToString();
-            if (kind is not ("OperationStatusWindow" or "#32770" or "WinRAR")) return true;
-            GetWindowThreadProcessId(hwnd, out uint id);
-            try
-            {
-                using var owner = Process.GetProcessById((int)id);
-                string ownerName = owner.ProcessName;
-                if (KindFor(ownerName) == null ||
-                    (ownerName.Equals("explorer", StringComparison.OrdinalIgnoreCase) && kind != "OperationStatusWindow"))
-                    return true;
-                if (GetWindowText(hwnd, caption, caption.Capacity) == 0) return true;
-                if (FromCaption(ownerName, caption.ToString()) is { } task) tasks.Add(task);
-            }
-            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception) { }
-            return true;
-        }, IntPtr.Zero);
+        if (sampleSource != null) return sampleSource();
+        var tasks = ReadVisibleWindows();
 
         try
         {
@@ -104,6 +86,33 @@ sealed class ActivityService : IDisposable
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         return tasks.Take(12).ToArray();
+    }
+
+    internal static List<LiveTask> ReadVisibleWindows(IntPtr desktop = default, uint? onlyProcess = null)
+    {
+        var tasks = new List<LiveTask>();
+        var caption = new StringBuilder(512);
+        bool Collect(IntPtr hwnd, IntPtr _)
+        {
+            if (!IsWindowVisible(hwnd) || GetClassName(hwnd, caption, caption.Capacity) == 0) return true;
+            string kind = caption.ToString();
+            if (kind is not ("OperationStatusWindow" or "#32770" or "WinRAR")) return true;
+            GetWindowThreadProcessId(hwnd, out uint id);
+            if (onlyProcess.HasValue && id != onlyProcess.Value) return true;
+            try
+            {
+                using var owner = Process.GetProcessById((int)id);
+                string ownerName = owner.ProcessName;
+                if (KindFor(ownerName) == null) return true;
+                if (GetWindowText(hwnd, caption, caption.Capacity) == 0) return true;
+                if (FromCaption(ownerName, caption.ToString()) is { } task) tasks.Add(task);
+            }
+            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception) { }
+            return true;
+        }
+        if (desktop == IntPtr.Zero) EnumWindows(Collect, IntPtr.Zero);
+        else EnumDesktopWindows(desktop, Collect, IntPtr.Zero);
+        return tasks;
     }
 
     static bool IsLocalFolder(string folder)

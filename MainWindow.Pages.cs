@@ -41,6 +41,7 @@ public partial class MainWindow
             case View.Settings:
                 SyncSettingsSwitches(false);
                 SyncUpdateBadge(CurrentUpdateSnapshot());
+                RefreshActivityCount();
                 break;
             case View.Look:
                 RefreshLookPage();
@@ -53,7 +54,7 @@ public partial class MainWindow
                 var activities = (ActivitiesView)page;
                 activities.Back += () => ShowPanel(Panel.Settings);
                 activities.Changed += SyncActivityReader;
-                activities.Refresh([]);
+                activities.Refresh(_activityRows);
                 break;
             case View.Shelf:
                 RefreshShelfTiles();
@@ -70,6 +71,9 @@ public partial class MainWindow
         }
         return page;
     }
+
+    ActivitiesView ActivitiesPage => (ActivitiesView)_views[View.Activities];
+    TextBlock ActivityCount => PageElement<TextBlock>(SettingsView, nameof(ActivityCount));
 
     Grid SettingsView => (Grid)_views[View.Settings];
     Toggle MusicSwitch => PageElement<Toggle>(SettingsView, nameof(MusicSwitch));
