@@ -26,6 +26,32 @@ static class CompanionProbe
 
         Call("SelectPanel", noPanel);
 
+        Set("_discordBassEarsOnly", true);
+        Set("_discordSmallEars", false);
+        Set("_musicBassEarsOnly", true);
+        Set("_musicSmallEars", false);
+        Call("ShowDiscordBass", false);
+        Call("ShowIdleBass", false);
+        var voiceCat = (BassMascot)app.GetField("_discordBass", hidden)!.GetValue(window)!;
+        var smallMusicEars = (BassMascot)app.GetField("_sideMusicBass", hidden)!.GetValue(window)!;
+        var lowerMusicEars = (BassMascot)app.GetField("_bottomMusicBass", hidden)!.GetValue(window)!;
+
+        object voicePanel = Enum.Parse(noPanel.GetType(), "Voice");
+        Call("UpdateView");
+        await Task.Delay(350);
+        foreach (object panel in new[] { voicePanel, noPanel })
+        {
+            Call("SelectPanel", panel);
+            Call("UpdateView");
+            for (int frame = 0; frame < 19; frame++)
+            {
+                await Task.Delay(19);
+                if (!voiceCat.IsVisible || voiceCat.DrawingBounds().IsEmpty)
+                    throw new Exception($"Discord ears flickered at frame {frame} when switching to {View()}");
+            }
+        }
+        Console.WriteLine("PASS Discord ears remain rendered throughout expand and collapse");
+
         foreach (var state in new[] { DiscordMusicState.Compact, DiscordMusicState.Normal, DiscordMusicState.Mini })
         {
             Set("_discordMusicState", (int)state);
@@ -47,10 +73,39 @@ static class CompanionProbe
                 await Task.Delay(530);
                 Call("SelectPanel", noPanel);
                 Call("UpdateView");
-                await Task.Delay(1000);
+                if (click == 0)
+                {
+                    await Task.Delay(90);
+                    if (!(bool)Call("TryOpenMusicCompanionAt", point)! || View() != "MediaBig")
+                        throw new Exception($"Quick click while closing did not return to music in {state}: {View()}");
+                    await Task.Delay(380);
+                    Call("SelectPanel", noPanel);
+                    Call("UpdateView");
+                }
+                bool sawDualEars = false, sawVoiceDuringReturn = false, sawMusicDuringReturn = false;
+                for (int frame = 0; frame < 40; frame++)
+                {
+                    await Task.Delay(20);
+                    bool voiceVisible = View() == "Voice" && window.VoiceView.IsVisible && window.VoiceView.Opacity > .2 ||
+                        window.ReturnVoiceLayer.IsVisible && window.ReturnVoiceLayer.Opacity > .2;
+                    bool musicVisible = state == DiscordMusicState.Compact && window.Bubble.IsVisible &&
+                            window.BubbleBody.Opacity * window.BubbleMusic.Opacity > .2 ||
+                        state == DiscordMusicState.Normal && window.BottomMusic.IsVisible && window.BottomMusic.Opacity > .2;
+                    if (voiceVisible && (!voiceCat.IsVisible || voiceCat.DrawingBounds().IsEmpty))
+                        throw new Exception($"Voice ears dropped while its island was drawn, {state} frame {frame}: voice={window.VoiceView.Opacity:F2}, mascot={voiceCat.IsVisible}/{voiceCat.Opacity:F2}, ink={voiceCat.DrawingBounds()}");
+                    var musicEars = isBottom ? lowerMusicEars : smallMusicEars;
+                    if (musicVisible && (!musicEars.IsVisible || musicEars.DrawingBounds().IsEmpty))
+                        throw new Exception($"Music ears dropped while its island was drawn, {state} frame {frame}");
+                    sawDualEars |= voiceVisible && musicVisible;
+                    sawVoiceDuringReturn |= voiceVisible && window.ReturnVoiceLayer.IsVisible;
+                    sawMusicDuringReturn |= musicVisible && (View() == "MediaBig" || frame < 5);
+                }
+                if (state != DiscordMusicState.Mini && (!sawDualEars || !sawMusicDuringReturn) ||
+                    state == DiscordMusicState.Normal && !sawVoiceDuringReturn)
+                    throw new Exception($"Did not exercise both pairs before the animation settled: {state}");
                 if (View() != "Voice") throw new Exception($"Music did not return to Discord in {state}");
             }
-            Console.WriteLine($"PASS {state}: same window-relative point highlights and reopens music twice");
+            Console.WriteLine($"PASS {state}: fast repeat click during close, stationary pointer after close, and continuous ears on visible islands");
         }
 
         Set("_discordBassEarsOnly", true);
@@ -66,64 +121,18 @@ static class CompanionProbe
         Set("_discordSmallEars", false);
         Call("ApplyShape");
         double big = ((BassMascot.Pose)pose.GetValue(cat)!).Gap;
-        if (small is < 7 or > 9 || big < 19 || cat.IsHitTestVisible)
+        if (Math.Abs(small - 6.25) > .05 || Math.Abs(big - 8.2) > .05 || cat.IsHitTestVisible)
             throw new Exception($"Discord ear choices inverted or clipped: {small} vs {big}");
         Console.WriteLine($"PASS Discord size choices at the default gap: {small:F1} vs {big:F1}");
 
-        void CheckLayer(CompactBackdropLayer layer, params Type[] expected)
-        {
-            if (!layer.Children.Cast<UIElement>().Select(x => x.GetType()).SequenceEqual(expected) ||
-                layer.IsHitTestVisible || !layer.ClipToBounds)
-                throw new Exception($"Compact background layers are wrong for choice {Settings.CompactBackdropChoice}");
-        }
+        morph.Invoke(window, [Key("Look")]);
+        await Task.Delay(350);
+        var views = (System.Collections.IDictionary)app.GetField("_views", hidden)!.GetValue(window)!;
+        var look = (FrameworkElement)views[Key("Look")]!;
+        if (look.FindName("CompactMusicAnimationSwitch") is not Toggle ||
+            look.FindName("CompactBackdropStrip") != null || window.CompactGlow is not Aura)
+            throw new Exception("The old compact wave switch or its renderer was not restored");
+        Console.WriteLine("PASS the original compact wave switch and Aura renderer are restored");
 
-        var swatch = new DrawingImage(new GeometryDrawing(Brushes.Coral, null, new RectangleGeometry(new Rect(0, 0, 64, 64))));
-        app.GetField("_cover", hidden)!.SetValue(window, swatch);
-        var layers = new[] { window.CompactGlow, window.BubbleGlow, window.BottomMusicGlow };
-        foreach (var layer in layers) layer.SetArt(swatch, false);
-        Type[][] visuals = [[], [typeof(Aura)], [typeof(DotMatrix)], [typeof(StarField)],
-            [typeof(StarField), typeof(DotMatrix)], [typeof(CoverBackdrop)]];
-        var fullBackdrop = Settings.Backdrop;
-        var pixelsSeen = new HashSet<string>();
-        var levels = new SpectrumLevels();
-        for (int choice = 0; choice < visuals.Length; choice++)
-        {
-            Set("_compactBackdropChoice", choice);
-            Call("SyncCompactAnimation");
-            foreach (var layer in layers) CheckLayer(layer, visuals[choice]);
-            if (Settings.Backdrop != fullBackdrop) throw new Exception("Compact effect changed the full player");
-            if (choice == 0) continue;
-            window.UpdateLayout();
-            var active = window.CompactGlow;
-            levels.Follow(Enumerable.Repeat(.72f, SpectrumAnalyzer.Bands).ToArray(), window.Eq, playing: true, dt: .2);
-            active.Tick(window.Eq, levels, true, 1, .2);
-            int w = (int)Math.Ceiling(active.ActualWidth), h = (int)Math.Ceiling(active.ActualHeight);
-            var image = new System.Windows.Media.Imaging.RenderTargetBitmap(w, h, 96, 96, PixelFormats.Pbgra32);
-            await Task.Delay(90);
-            var visual = new DrawingVisual();
-            using (var context = visual.RenderOpen())
-                context.DrawRectangle(new VisualBrush(active) { Stretch = Stretch.Fill }, null, new Rect(0, 0, w, h));
-            image.Render(visual);
-            byte[] pixels = new byte[w * h * 4];
-            image.CopyPixels(pixels, w * 4, 0);
-            string fingerprint = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(pixels));
-            if (!pixels.Where((value, i) => i % 4 == 3 && value >= 8).Any() || !pixelsSeen.Add(fingerprint))
-                throw new Exception($"Choice {choice} did not draw a distinct compact background ({active.IsVisible}, {w}x{h}, alpha={pixels.Where((_, i) => i % 4 == 3).Max()})");
-        }
-        Set("_discordMusicState", (int)DiscordMusicState.Normal);
-        Call("UpdateView");
-        Call("UpdateTargets");
-        await Task.Delay(650);
-        if (!window.CompactGlow.IsVisible || window.BubbleGlow.IsVisible || !window.BottomMusicGlow.IsVisible)
-            throw new Exception("Compact effects render in the wrong places in the lower layout");
-        Set("_discordMusicState", (int)DiscordMusicState.Compact);
-        Call("UpdateTargets");
-        await Task.Delay(650);
-        if (!window.CompactGlow.IsVisible || !window.BubbleGlow.IsVisible || window.BottomMusicGlow.IsVisible)
-            throw new Exception("Compact effects render in the wrong places in the side layout");
-        Set("_compactBackdropChoice", 0);
-        Call("SyncCompactAnimation");
-        if (layers.Any(x => x.IsVisible || x.Children.Count != 0)) throw new Exception("Off retained a compact effect");
-        Console.WriteLine("PASS all five compact backgrounds plus Off; independent of the full player, clipped, click-through and routed to the correct islands");
     }
 }

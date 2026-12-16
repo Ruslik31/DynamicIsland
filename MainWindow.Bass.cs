@@ -22,7 +22,8 @@ public partial class MainWindow
     bool HoveringAnimatedBass => HasCompanionBass ? _companionBassHover != 0 : _hovered;
     readonly DiscordBassMotion _discordBassMotion = new();
     static bool BassMotionAllowed => SystemParameters.ClientAreaAnimation && !Settings.Economy && !Settings.GameMode;
-    bool HasVoiceBass => _discordBass != null && !IsConcealed && (_view is View.Voice or View.VoiceBig);
+    bool HasVoiceBass => _discordBass != null && !IsConcealed &&
+        (_view is View.Voice or View.VoiceBig || _returningToBottomMusic && ShowsVoice);
     bool _bassDancing;
 
     bool ShowingMusicBass => _musicBass != null && _view == View.Media && !IsConcealed &&
@@ -170,9 +171,10 @@ public partial class MainWindow
 
     void SyncDiscordBassPreview() => SyncBassPreviewSlot(DiscordBassPreviewSlot,
         _discordBass != null || Settings.DiscordBassMode != BassDisplayMode.Off,
-        Settings.DiscordBassEarsOnly, Settings.DiscordSmallEars, _discordBass?.Tint ?? CoverPalette.AvatarGradient(null));
+        Settings.DiscordBassEarsOnly, Settings.DiscordSmallEars, _discordBass?.Tint ?? CoverPalette.AvatarGradient(null),
+        Settings.DiscordBassEarsOnly ? DiscordEarHeadroom : null);
 
-    static void SyncBassPreviewSlot(Grid slot, bool visible, bool earsOnly, bool small, Brush? tint)
+    static void SyncBassPreviewSlot(Grid slot, bool visible, bool earsOnly, bool small, Brush? tint, double? earHeadroom = null)
     {
         if (!visible)
         {
@@ -190,7 +192,7 @@ public partial class MainWindow
             slot.Children.Add(new Viewbox { Child = preview, Stretch = Stretch.Uniform, IsHitTestVisible = false });
         }
         preview.Tint = tint;
-        preview.Place(new(new Rect(0, earsOnly ? 11 : 8, BassBadgeWidth, earsOnly ? 22 : 25), small ? 4 : earsOnly ? 11 : 7, 0, 0, 0, 0, 0, 0, EarsOnly: earsOnly));
+        preview.Place(new(new Rect(0, earsOnly ? 11 : 8, BassBadgeWidth, earsOnly ? 22 : 25), (earHeadroom ?? (small ? 4 : earsOnly ? 11 : 7)), 0, 0, 0, 0, 0, 0, EarsOnly: earsOnly));
     }
 
     void AdvanceMusicBass(bool playing, double dt)
@@ -254,8 +256,12 @@ public partial class MainWindow
 
     void PlaceCompanionBass(double sideWidth)
     {
-        bool bottom = HasCompanionBass && BottomMusic.Visibility == Visibility.Visible && BottomMusic.Opacity > .01;
-        bool side = HasCompanionBass && Bubble.Visibility == Visibility.Visible &&
+        bool bottomTransition = _musicBass != null && !Settings.GameMode && !IsConcealed &&
+            (_returningToBottomMusic || _fadingInBottomPlayer);
+        bool sideTransition = _musicBass != null && !Settings.GameMode && !IsConcealed &&
+            _growing && _view == View.MediaBig && _musicDockMode == DiscordMusicState.Compact && !_musicDockScreen.IsEmpty;
+        bool bottom = (HasCompanionBass || bottomTransition) && BottomMusic.Visibility == Visibility.Visible && BottomMusic.Opacity > .01;
+        bool side = (HasCompanionBass || sideTransition) && Bubble.Visibility == Visibility.Visible && BubbleBody.Opacity > .01 &&
             BubbleMusic.Opacity > .02 && sideWidth >= (Settings.MusicBassEarsOnly ? 64 : 106) && _normalTransition.Target < .5;
         if (!side && _companionBassHover == 1) TrackCompanionBassPointer(false, null);
         if (!bottom && _companionBassHover == 2) TrackCompanionBassPointer(true, null);
@@ -292,6 +298,9 @@ public partial class MainWindow
     }
 
     const double FullEarHeadroom = 20, SmallEarHeadroom = 8.2;
+    // Keep the two compact Discord silhouettes from the earlier renderer, independent of screen clearance.
+    const double DiscordShortEarHeadroom = 6.25, DiscordTallEarHeadroom = 8.2;
+    static double DiscordEarHeadroom => Settings.DiscordSmallEars ? DiscordShortEarHeadroom : DiscordTallEarHeadroom;
     static double EarGap(double room, bool small) => small ? Math.Min(room, SmallEarHeadroom) : room;
     const double EarScreenInset = .5;
 
@@ -325,21 +334,23 @@ public partial class MainWindow
 
         bool voice = HasVoiceBass;
         double now = _clock.Elapsed.TotalSeconds;
-
-        bool showCall = voice && (_view == View.VoiceBig ? pill.Width >= 336 :
-            pill.Width >= _voiceWidth + (Settings.DiscordBassEarsOnly ? 0 : 70) - 1);
+        bool earsOnly = Settings.DiscordBassEarsOnly;
+        Rect voicePill = _returningToBottomMusic ? _returnVoiceRim : pill;
+        bool large = _view == View.VoiceBig;
+        bool showCall = voice && !voicePill.IsEmpty && (earsOnly ? voicePill.Width >= 64 :
+            large ? voicePill.Width >= 336 : voicePill.Width >= _voiceWidth + 69);
         _discordBass?.SetVisible(showCall);
         if (showCall && _discordBass is { } call)
         {
-            bool large = _view == View.VoiceBig;
-            bool earsOnly = Settings.DiscordBassEarsOnly;
+            call.Opacity = _returningToBottomMusic ? ReturnVoiceLayer.Opacity : 1;
+            double voiceRoom = _returningToBottomMusic ? RimRoom(Island, voicePill.TopLeft, headroom) : room;
             call.FaceScale = large ? LargeCallBassScale : 1;
             double badgeWidth = large ? BassBadgeWidth * LargeCallBassScale : BassBadgeWidth;
-            double badgeLeft = pill.Right - badgeWidth - (large ? 16 : 8);
-            double exposedCall = Math.Min(room, headroom);
-            var voiceRim = earsOnly ? new Rect(pill.Left, pill.Top, pill.Width, 34)
-                : new Rect(badgeLeft, pill.Top + headroom - exposedCall, badgeWidth, 34 - headroom);
-            call.Place(new(voiceRim, earsOnly ? EarGap(room, Settings.DiscordSmallEars) : headroom, 0, 0, _discordBassMotion.Gaze.Value,
+            double badgeLeft = voicePill.Right - badgeWidth - (large ? 16 : 8);
+            double exposedCall = Math.Min(voiceRoom, headroom);
+            var voiceRim = earsOnly ? new Rect(voicePill.Left, voicePill.Top, voicePill.Width, 34)
+                : new Rect(badgeLeft, voicePill.Top + headroom - exposedCall, badgeWidth, 34 - headroom);
+            call.Place(new(voiceRim, earsOnly ? Math.Min(voiceRoom, DiscordEarHeadroom) : headroom, 0, 0, _discordBassMotion.Gaze.Value,
                 Math.Clamp(_discordBassMotion.Sleep.Value, 0, 1),
                 BassMotionAllowed ? _discordBassMotion.Blink(now) : 0,
                 BassMotionAllowed ? _discordBassMotion.Smile(now) : 0,

@@ -48,8 +48,7 @@ public sealed class StarField : FrameworkElement
         }
     }
 
-    internal bool Compact { get; init; }
-    double Floor => Compact ? (_aboveMatrix ? 16 : 5) : _aboveMatrix ? FloorOverMatrix : FloorOverEdge;
+    double Floor => _aboveMatrix ? FloorOverMatrix : FloorOverEdge;
 
     public bool Tick(SpectrumLevels levels, bool playing, double t, double dt)
     {
@@ -103,8 +102,7 @@ public sealed class StarField : FrameworkElement
     void DrawStars(DrawingContext dc, double w, double h)
     {
         double width = w - 2 * StarMargin, height = h - Floor - StarTop;
-        int count = Compact ? Math.Clamp((int)(w / 6), 5, Stars.Length) : Stars.Length;
-        foreach (Star star in Stars.AsSpan(0, count))
+        foreach (Star star in Stars)
         {
             double twinkle = 0.5 + 0.5 * Math.Sin(_time * star.Speed + star.Phase);
             double level = _levels?[star.Band] ?? 0;

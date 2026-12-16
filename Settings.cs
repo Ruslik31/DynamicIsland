@@ -222,8 +222,7 @@ static class Settings
     static int _gap = Math.Clamp(Read(nameof(Gap), DefaultGap), 0, MaxGap);
     static int _accent = Read(nameof(Accent), 0);
     static int _collapseDelayChoice = Math.Clamp(Read(nameof(CollapseDelayChoice), 1), 0, MaxCollapseDelayChoice);
-    static int _compactBackdropChoice = Math.Clamp(Read(nameof(CompactBackdropChoice),
-        ReadSwitch(nameof(CompactMusicAnimation), true) ? 1 : 0), 0, 5);
+    static bool _compactMusicAnimation = ReadSwitch(nameof(CompactMusicAnimation), true);
 
     /// <summary>Интеграция с Discord: по умолчанию включена.</summary>
     public static bool DiscordUsePlugin
@@ -389,15 +388,11 @@ static class Settings
     public static TimeSpan CollapseDelayTime => TimeSpan.FromSeconds(CollapseDelays[_collapseDelayChoice]);
 
     /// <summary>Анимация волны в компактном острове музыки при воспроизведении.</summary>
-    public static bool CompactMusicAnimation => _compactBackdropChoice > 0;
-
-    internal static int CompactBackdropChoice
+    public static bool CompactMusicAnimation
     {
-        get => _compactBackdropChoice;
-        set => Write(nameof(CompactBackdropChoice), _compactBackdropChoice = Math.Clamp(value, 0, 5));
+        get => _compactMusicAnimation;
+        set => Write(nameof(CompactMusicAnimation), _compactMusicAnimation = value);
     }
-
-    internal static Backdrop? CompactBackdrop => CompactMusicAnimation ? (Backdrop)(_compactBackdropChoice - 1) : null;
 
     public static bool Dots
     {

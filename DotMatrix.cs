@@ -33,11 +33,6 @@ public sealed class DotMatrix : FrameworkElement
         _brushes[0].Changed += (_, _) => InvalidateVisual();
     }
 
-    internal bool Compact { get; init; }
-    int RowCount => Compact ? 3 : Rows;
-    double RowSpacing => Compact ? 4.5 : RowPitch;
-    double Floor => Compact ? 4 : Bottom;
-
     public double Rounding
     {
         get => _rounding;
@@ -74,12 +69,12 @@ public sealed class DotMatrix : FrameworkElement
 
         foreach (Column column in _columns)
         {
-            double lit = _levels.At(column.Share) * RowCount * LitReach;
+            double lit = _levels.At(column.Share) * Rows * LitReach;
             int step = (int)Math.Round(column.Share * (ColorSteps - 1));
             Color color = _brushes[step].Color;
-            for (int row = column.LowestRow; row < RowCount && lit - row > Absent; row++)
+            for (int row = column.LowestRow; row < Rows && lit - row > Absent; row++)
             {
-                var center = new Point(column.X, h - Floor - row * RowSpacing);
+                var center = new Point(column.X, h - Bottom - row * RowPitch);
                 double on = Math.Clamp(lit - row, 0, 1), head = on * (1 - Math.Clamp(lit - row - 1, 0, 1));
 
                 dc.DrawEllipse(_shades[step].Of(color, LitOpacity * on), null, center, DotRadius, DotRadius);
@@ -105,16 +100,16 @@ public sealed class DotMatrix : FrameworkElement
             for (int i = 0; i < count; i++)
             {
                 double x = left + i * ColumnPitch;
-                int lowest = RowCount;
-                for (int row = RowCount - 1; row >= 0; row--)
+                int lowest = Rows;
+                for (int row = Rows - 1; row >= 0; row--)
                 {
-                    var center = new Point(x, h - Floor - row * RowSpacing);
+                    var center = new Point(x, h - Bottom - row * RowPitch);
                     var room = new EllipseGeometry(center, DotRadius + EdgeClearance, DotRadius + EdgeClearance);
                     if (outline.FillContainsWithDetail(room) != IntersectionDetail.FullyContains) break;
                     AddDot(outlines, center);
                     lowest = row;
                 }
-                if (lowest < RowCount) columns.Add(new Column(x, middle > 0 ? Math.Abs(i - middle) / middle : 0, lowest));
+                if (lowest < Rows) columns.Add(new Column(x, Math.Abs(i - middle) / middle, lowest));
             }
         }
         dots.Freeze();

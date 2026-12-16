@@ -765,7 +765,7 @@ static class ViewProbe
                         await Task.Delay(425);
                         var smallVoice = (BassMascot.Pose)poseField.GetValue(callBass)!;
                         if (!callBass.IsVisible || Settings.DiscordBassMode != BassDisplayMode.SmallEars ||
-                            !smallVoice.EarsOnly || smallVoice.Gap is < 8 or > 8.3 || window.VoiceBassSlot.IsVisible)
+                            !smallVoice.EarsOnly || smallVoice.Gap is < 6.2 or > 6.3 || window.VoiceBassSlot.IsVisible)
                             throw new Exception($"Small Discord ears have the wrong size or reserve a face slot in {callView}: {smallVoice.Gap}");
                         CheckEarRegion(window, callBass, smallVoice, smallVoice.Pill.Left + smallVoice.Pill.Width / 2);
                     }

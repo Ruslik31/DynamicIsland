@@ -119,10 +119,7 @@ public partial class MainWindow
     Button GapRow => PageElement<Button>(LookView, nameof(GapRow));
     Scrubber GapSlider => PageElement<Scrubber>(LookView, nameof(GapSlider));
     Digits GapText => PageElement<Digits>(LookView, nameof(GapText));
-    TextBlock CompactBackdropText => PageElement<TextBlock>(LookView, nameof(CompactBackdropText));
-    Icon CompactBackdropChevron => PageElement<Icon>(LookView, nameof(CompactBackdropChevron));
-    Border CompactBackdropTiles => PageElement<Border>(LookView, nameof(CompactBackdropTiles));
-    UniformGrid CompactBackdropStrip => PageElement<UniformGrid>(LookView, nameof(CompactBackdropStrip));
+    Toggle CompactMusicAnimationSwitch => PageElement<Toggle>(LookView, nameof(CompactMusicAnimationSwitch));
     Segments CollapseDelaySegments => PageElement<Segments>(LookView, nameof(CollapseDelaySegments));
     Toggle GlassSwitch => PageElement<Toggle>(LookView, nameof(GlassSwitch));
     Segments DotsSegments => PageElement<Segments>(LookView, nameof(DotsSegments));

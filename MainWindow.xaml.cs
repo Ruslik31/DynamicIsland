@@ -627,6 +627,16 @@ public partial class MainWindow : Window
     void UpdateView()
     {
         View target = TargetView();
+        if (target == View.MediaBig && _view != View.MediaBig && !_openingFromMusicDock)
+            _musicDockScreen = Rect.Empty;
+        if (_view == View.MediaBig && target == View.Voice && ShowsVoice && IsMediaActive &&
+            Settings.DiscordMusicBubble && _musicDockMode == Settings.DiscordMusicState && !_musicDockScreen.IsEmpty)
+            _returningToMusicDock = true;
+        else if (target != View.Voice)
+        {
+            _returningToMusicDock = false;
+            if (target != View.MediaBig) _musicDockScreen = Rect.Empty;
+        }
         if (_view == View.MediaBig && HasBottomMusicDestination(target))
         {
             if (!_returningToBottomMusic) BeginReturnToBottomMusic();

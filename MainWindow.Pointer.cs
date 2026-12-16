@@ -52,6 +52,28 @@ public partial class MainWindow
         }
     }
 
+    void Root_PreviewDockDown(object sender, MouseButtonEventArgs e)
+    {
+        if (!AtReturningMusicDock(e.GetPosition(this)) || !Mouse.Capture(Root)) return;
+        _musicDockPressed = true;
+        e.Handled = true;
+    }
+
+    void Root_DockLostCapture(object sender, MouseEventArgs e)
+    {
+        if (ReferenceEquals(e.OriginalSource, Root)) _musicDockPressed = false;
+    }
+
+    void Root_PreviewDockUp(object sender, MouseButtonEventArgs e)
+    {
+        if (!_musicDockPressed) return;
+        _musicDockPressed = false;
+        if (Root.IsMouseCaptured) Root.ReleaseMouseCapture();
+        if ((_returningToMusicDock || _view == View.Voice) && MusicDockContains(e.GetPosition(this)))
+            OpenCompanionPlayer(_musicDockMode == DiscordMusicState.Normal);
+        e.Handled = true;
+    }
+
     void Root_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
         _pressed = true;

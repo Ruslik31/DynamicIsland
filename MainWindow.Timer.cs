@@ -484,11 +484,21 @@ public partial class MainWindow
 
     void OpenCompanionPlayer(bool bottom)
     {
+        if (!_returningToMusicDock)
+        {
+            var dock = bottom ? BottomMusic : Bubble;
+            double width = bottom ? dock.ActualWidth : Math.Min(dock.ActualWidth, BubbleMusic.ActualWidth);
+            _musicDockScreen = new Rect(dock.PointToScreen(new Point(0, 0)),
+                dock.PointToScreen(new Point(width, dock.ActualHeight)));
+            _musicDockMode = Settings.DiscordMusicState;
+        }
+        _returningToMusicDock = false;
         Rect origin = bottom ? _bottomMusicRect : Rect.Empty;
         SelectPanel(Panel.Player);
         _openingFromBottomMusic = !origin.IsEmpty;
+        _openingFromMusicDock = true;
         try { UpdateView(); }
-        finally { _openingFromBottomMusic = false; }
+        finally { _openingFromBottomMusic = _openingFromMusicDock = false; }
         if (bottom) BeginGrowFromBottomMusic(origin);
         else
         {

@@ -549,6 +549,7 @@
         </Border>
     <Grid x:Name="Root" Width="620" Height="592" Opacity="0"
           HorizontalAlignment="Center" VerticalAlignment="Top" RenderTransformOrigin="0.5,0"
+          PreviewMouseLeftButtonDown="Root_PreviewDockDown" PreviewMouseLeftButtonUp="Root_PreviewDockUp" LostMouseCapture="Root_DockLostCapture"
           MouseLeftButtonDown="Root_MouseLeftButtonDown" MouseLeftButtonUp="Root_MouseLeftButtonUp"
           MouseMove="Root_MouseMove"
           MouseRightButtonUp="Root_MouseRightButtonUp" MouseUp="Root_MouseUp" MouseWheel="Root_MouseWheel"
@@ -849,41 +850,13 @@
                                                               HorizontalAlignment="Right" VerticalAlignment="Center"/>
                                             </Grid>
                                         </Button>
-                                        <Button Style="{StaticResource RowButton}" Click="CompactBackdropRow_Click">
+                                        <Button Style="{StaticResource RowButton}" Click="CompactMusicAnimation_Click">
                                             <Grid>
                                                 <local:Icon Style="{StaticResource RowIcon}" Kind="Stars"/>
-                                                <TextBlock Style="{StaticResource RowLabel}" Text="Фон малого острова"/>
-                                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                                                    <TextBlock x:Name="CompactBackdropText" Foreground="{StaticResource Dim}" VerticalAlignment="Center"/>
-                                                    <local:Icon x:Name="CompactBackdropChevron" Style="{StaticResource RowChevron}" Margin="8,1,0,0"
-                                                                RenderTransformOrigin="0.5,0.5">
-                                                        <local:Icon.RenderTransform><RotateTransform/></local:Icon.RenderTransform>
-                                                    </local:Icon>
-                                                </StackPanel>
+                                                <TextBlock Style="{StaticResource RowLabel}" Text="Волна в малом острове"/>
+                                                <local:Toggle x:Name="CompactMusicAnimationSwitch" Style="{StaticResource RowSwitch}"/>
                                             </Grid>
                                         </Button>
-                                        <Border x:Name="CompactBackdropTiles" Height="0" Visibility="Collapsed" ClipToBounds="True">
-                                            <UniformGrid x:Name="CompactBackdropStrip" Rows="1" Height="64" Margin="4,2,4,0" VerticalAlignment="Top" Opacity="0">
-                                                <RadioButton Style="{StaticResource Tile}" Tag="Выкл" Click="CompactBackdropTile_Click">
-                                                    <TextBlock Text="—" FontSize="18" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                                </RadioButton>
-                                                <RadioButton Style="{StaticResource Tile}" Tag="Волна" Click="CompactBackdropTile_Click">
-                                                    <local:BackdropPreview Kind="Glow"/>
-                                                </RadioButton>
-                                                <RadioButton Style="{StaticResource Tile}" Tag="Точки" Click="CompactBackdropTile_Click">
-                                                    <local:BackdropPreview Kind="Matrix"/>
-                                                </RadioButton>
-                                                <RadioButton Style="{StaticResource Tile}" Tag="Звёзды" Click="CompactBackdropTile_Click">
-                                                    <local:BackdropPreview Kind="Stars"/>
-                                                </RadioButton>
-                                                <RadioButton Style="{StaticResource Tile}" Tag="Микс" Click="CompactBackdropTile_Click">
-                                                    <local:BackdropPreview Kind="MatrixAndStars"/>
-                                                </RadioButton>
-                                                <RadioButton Style="{StaticResource Tile}" Tag="Обложка" Click="CompactBackdropTile_Click">
-                                                    <local:BackdropPreview Kind="Cover"/>
-                                                </RadioButton>
-                                            </UniformGrid>
-                                        </Border>
                                         <Button Style="{StaticResource RowButton}" Click="CollapseDelay_Click">
                                             <Grid>
                                                 <local:Icon Style="{StaticResource RowIcon}" Kind="Timer"/>
@@ -1160,7 +1133,7 @@
                         </Grid>
                     </DataTemplate>
                 </Grid.Resources>
-                <local:CompactBackdropLayer x:Name="CompactGlow" Height="34" VerticalAlignment="Top" HorizontalAlignment="Center" IsHitTestVisible="False" Visibility="Collapsed"/>
+                <local:Aura x:Name="CompactGlow" Height="34" VerticalAlignment="Top" HorizontalAlignment="Center" IsHitTestVisible="False" Visibility="Collapsed"/>
 
                 <Grid x:Name="ActivityView" Width="242" Height="34" HorizontalAlignment="Center" VerticalAlignment="Top"
                       Background="Transparent" AutomationProperties.Name="Текущие операции">
@@ -2071,7 +2044,7 @@
             </Border.RenderTransform>
             <Grid>
             <Grid x:Name="BubbleBody">
-                <local:CompactBackdropLayer x:Name="BubbleGlow" Height="34" VerticalAlignment="Bottom" HorizontalAlignment="Left" IsHitTestVisible="False" Visibility="Collapsed"/>
+                <local:Aura x:Name="BubbleGlow" Height="34" VerticalAlignment="Bottom" HorizontalAlignment="Left" IsHitTestVisible="False" Visibility="Collapsed"/>
                 <Grid x:Name="BubbleMusic" HorizontalAlignment="Left">
                     <Grid x:Name="BubbleCoverBox" Width="22" Height="22" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="8,0,0,0">
                         <Border Background="{StaticResource ArtPlaceholder}" CornerRadius="6"/>
@@ -2129,7 +2102,7 @@
             </Border.RenderTransform>
             <Grid>
             <Grid x:Name="BottomMusicBody">
-                <local:CompactBackdropLayer x:Name="BottomMusicGlow" Height="34" VerticalAlignment="Bottom" HorizontalAlignment="Left" IsHitTestVisible="False" Visibility="Collapsed"/>
+                <local:Aura x:Name="BottomMusicGlow" Height="34" VerticalAlignment="Bottom" HorizontalAlignment="Left" IsHitTestVisible="False" Visibility="Collapsed"/>
                 <Grid x:Name="NormalMusicContent" HorizontalAlignment="Left" Width="210">
                     <Grid x:Name="NormalCoverBox" Width="22" Height="22" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="8,0,0,0">
                         <Border Background="{StaticResource ArtPlaceholder}" CornerRadius="6"/>
