@@ -70,6 +70,12 @@ static class CompanionProbe
                 await Task.Delay(170);
                 if (hover.Target < 1.05 || !(bool)Call("TryOpenMusicCompanionAt", point)! || View() != "MediaBig")
                     throw new Exception($"Click {click}: stationary point {point} did not highlight and reopen music in {state}; hover={hover.Target}, view={View()}");
+                if (isBottom)
+                {
+                    await Task.Delay(45);
+                    if (window.BottomMusic.ReadLocalValue(UIElement.IsHitTestVisibleProperty) is true)
+                        throw new Exception("The outgoing music surface intercepted input during expansion");
+                }
                 await Task.Delay(530);
                 Call("SelectPanel", noPanel);
                 Call("UpdateView");

@@ -619,7 +619,7 @@ public partial class MainWindow
     }
 
     bool SideBubbleReady => _bubbleSplit.Value > BubbleClickableSplit && !_growing;
-    bool BottomMusicReady => !_returningToBottomMusic && _normalTransition.Value > .7 && !_growing;
+    bool BottomMusicReady => !_returningToBottomMusic && !_fadingInBottomPlayer && _normalTransition.Value > .7 && !_growing;
 
     void PlaceBubble(Rect pill, double r, double scale)
     {
