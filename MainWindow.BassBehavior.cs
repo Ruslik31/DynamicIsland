@@ -168,7 +168,7 @@ public partial class MainWindow
         {
             beat.Opacity = shown * Math.Clamp((54 - pill.Height) / 20, 0, 1);
             beat.Place(new(new Rect(0, BassMascot.RimHeadroom, beat.Width, 34),
-                Math.Min(8.2, room + 2.5), 1, 0, _bassGaze.Value, sleep, blink, smile, Gesture: gesture));
+                BassMascot.RimHeadroom, 1, 0, _bassGaze.Value, sleep, blink, smile, Gesture: gesture));
         }
     }
 }

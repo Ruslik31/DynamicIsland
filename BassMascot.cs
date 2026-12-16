@@ -252,16 +252,21 @@ public sealed class BassMascot : FrameworkElement
             BassGesture.Frame g = _pose.Gesture;
             double flick = Math.Max(0, side * g.Ear);
             double band = Band(side < 0 ? 0 : 4);
-            double fold = (PeeksAboveRim && !ControlledPose ? .12 : .42) * _pose.Sleep + .09 * _pose.Smile + .56 * g.Yawn +
-                (PeeksAboveRim && !ControlledPose ? .12 : .32) * playing * (1 - band) + .38 * flick;
+            bool previousRimStyle = PeeksAboveRim && (!ControlledPose || CompactMusic);
+            double fold = (previousRimStyle ? .12 : .42) * _pose.Sleep + .09 * _pose.Smile + .56 * g.Yawn +
+                (previousRimStyle ? .12 : .32) * playing * (1 - band) + .38 * flick;
             if (side > 0) fold += .17 * _pose.Blink;
             fold = Math.Min(.86, fold);
             double h = room * (1 - fold);
             double tip = half * .58 + 4 * fold + 2 * flick + side * 2 * g.Shake;
             MatrixTransform ear = side < 0 ? _leftEar : _rightEar;
-            ear.Matrix = new Matrix(side * (10 + .5 * h) / 14, 0, 0, h / 8, side * tip, 0);
+            var earPose = new Matrix(side * (10 + .5 * h) / 14, 0, 0, h / 8, side * tip, 0);
+            // Pivot about the base of each ear. Keep the old shape and use separate bands.
+            if (CompactMusic && AnimationsAllowed)
+                earPose.RotateAt(-side * playing * (6 * band + 3 * _dance.Nod), side * tip, 0);
+            ear.Matrix = earPose;
             dc.PushTransform(ear);
-            dc.DrawGeometry(Brushes.Black, PeeksAboveRim && !ControlledPose ? EarEdge : IdleEarEdge, Shell);
+            dc.DrawGeometry(Brushes.Black, previousRimStyle ? EarEdge : IdleEarEdge, Shell);
             dc.PushOpacity(.78);
             dc.DrawGeometry(Tint ?? (_pose.Music > .5 ? Bars : EarBlue), null, Inner);
             if (g.Tint > 0)

@@ -337,6 +337,11 @@ static class ViewProbe
                     window.UpdateLayout();
                     applyShape.Invoke(window, null);
                     var musicInk = MascotInk(musicBass);
+                    if (Math.Abs(((BassMascot.Pose)poseField.GetValue(musicBass)!).Gap - 9) > .001)
+                        throw new Exception("Music ears did not restore the preview.10 resting geometry");
+                    var eqLoop = (FrameLoop)type.GetField("_eqLoop", Hidden)!.GetValue(window)!;
+                    if (typeof(FrameLoop).GetProperty("UsesWallClock", Hidden)?.GetValue(eqLoop) is not true)
+                        throw new Exception("Music loop is not using the upstream stopwatch clock");
                     Rect silhouette = musicBass.TransformToAncestor(window.Island).TransformBounds(musicInk);
                     var pillRect = (Rect)type.GetField("_pillRect", Hidden)!.GetValue(window)!;
                     if (silhouette.Top > pillRect.Top - 1 || silhouette.Left < pillRect.Right - 78)
@@ -358,7 +363,9 @@ static class ViewProbe
                     Array.Fill(levels, .9);
                     musicBass.Dance(new BassRhythm.Frame(.4, .4));
                     var dancingInk = musicBass.TransformToAncestor(window.Island).TransformBounds(MascotInk(musicBass));
-                    if (ear.Matrix.M22 <= weak + .1 || BassMascot.EyeBarHeight(11, 1, 0, 1) != 3 ||
+                    bool expectsPivot = SystemParameters.ClientAreaAnimation && !Settings.GameMode && !Settings.Economy;
+                    if (ear.Matrix.M22 <= weak + .06 || (expectsPivot && Math.Abs(ear.Matrix.M12) < .04) ||
+                        BassMascot.EyeBarHeight(11, 1, 0, 1) != 3 ||
                         BassMascot.EyeBarHeight(11, 1, 1, 1) != 14)
                         throw new Exception("Strong and weak bands no longer move the ear and eye bars like the upstream equations");
                     musicAccent.Color = Colors.SpringGreen;

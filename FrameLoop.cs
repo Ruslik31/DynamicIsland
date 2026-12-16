@@ -12,13 +12,15 @@ sealed class FrameLoop
     long _last;
     TimeSpan? _renderedAt;
 
-    public FrameLoop(Func<double, bool> advance, double shortestStep = 0)
+    public FrameLoop(Func<double, bool> advance, double shortestStep = 0, bool useWallClock = false)
     {
         _advance = advance;
         _shortestStep = shortestStep;
+        UsesWallClock = useWallClock;
     }
 
     public bool Running { get; private set; }
+    internal bool UsesWallClock { get; }
     internal static double ModeMinimum => LimitForMode(Settings.Mode);
     internal static double LimitForMode(IslandMode mode) => mode is IslandMode.Game or IslandMode.Economy ? 0.031 : 0;
 
@@ -43,8 +45,8 @@ sealed class FrameLoop
         if (!Running) return;
         long now = Stopwatch.GetTimestamp();
         var stamp = ((RenderingEventArgs)e).RenderingTime;
-        if (_renderedAt == stamp) return;
-        double elapsed = _renderedAt is { } previous && stamp > previous
+        if (!UsesWallClock && _renderedAt == stamp) return;
+        double elapsed = !UsesWallClock && _renderedAt is { } previous && stamp > previous
             ? (stamp - previous).TotalSeconds : Stopwatch.GetElapsedTime(_last, now).TotalSeconds;
         if (elapsed <= 0 || elapsed < Math.Max(_shortestStep, ModeMinimum)) return;
 

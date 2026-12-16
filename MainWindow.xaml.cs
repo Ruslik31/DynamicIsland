@@ -211,7 +211,8 @@ public partial class MainWindow : Window
 
         _shapeLoop = new FrameLoop(AdvanceShape);
         _glass = new Glass(this);
-        _eqLoop = new FrameLoop(AdvanceEq, EqFrameSeconds);
+        // Match upstream's real elapsed-time clock for the spectrum and Bass rhythm.
+        _eqLoop = new FrameLoop(AdvanceEq, EqFrameSeconds, useWallClock: true);
         _seekLoop = new FrameLoop(AdvanceSeek);
         SeekArea.MouseEnter += (_, _) => WakeSeek();
         SeekArea.MouseLeave += (_, _) => WakeSeek();
