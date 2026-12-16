@@ -136,6 +136,8 @@ public partial class MainWindow
         Vector pace = _clock.Elapsed.TotalSeconds - _pointerAt < PointerRestSeconds ? _pointerSpeed / Math.Max(_userScale.Value, MinScale) : default;
         ReleaseGrab();
 
+        if (grab is Grab.None or Grab.Held && TryOpenMusicCompanionAt(e.GetPosition(this))) return;
+
         switch (grab)
         {
             case Grab.Move:

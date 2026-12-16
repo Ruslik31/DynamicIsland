@@ -49,7 +49,7 @@ public partial class MainWindow
     readonly Spring _islandShiftY = new(0, 300, 30);
     bool _returningToBottomMusic, _openingFromBottomMusic, _fadingInBottomPlayer;
     double _musicReturnWidth = CompactMediaWidth;
-    bool _finishingBottomMusicReturn;
+    bool _finishingBottomMusicReturn, _refreshCompanionPointer;
     double _growBubbleX;
     Rect _pillRect = Rect.Empty, _bubbleRect = Rect.Empty, _growFrom = Rect.Empty;
     readonly List<(int L, int T, int R, int B, int Rad)> _pieces = new(5);
@@ -352,8 +352,8 @@ public partial class MainWindow
             double earGap = EarGap(FullEarHeadroom, Settings.MusicSmallEars) * scale + EarScreenInset / size;
             topGap += Math.Max(0, earGap - topGap) * earVisibility;
         }
-        else if (Settings.DiscordSmallEars && HasVoiceBass)
-            topGap = Math.Max(topGap, SmallEarHeadroom * scale + EarScreenInset / size);
+        else if (Settings.DiscordBassEarsOnly && HasVoiceBass)
+            topGap = Math.Max(topGap, EarGap(FullEarHeadroom, Settings.DiscordSmallEars) * scale + EarScreenInset / size);
         RootMove.Y = _offsetY.Value + topGap;
         PlaceWindow(w);
         SharpenLyricCache(dpi);
@@ -379,6 +379,65 @@ public partial class MainWindow
         }
         CutGlass(dpi);
         UpdateWindowRegion(dpi);
+        if (_refreshCompanionPointer && _view == View.Voice && WantsMusicBubble() &&
+            (BottomMusic.IsVisible && BottomMusicReady || Bubble.IsVisible && SideBubbleReady && BubbleMusic.Opacity > .5))
+        {
+            _refreshCompanionPointer = false;
+            Dispatcher.InvokeAsync(RefreshCompanionPointer, System.Windows.Threading.DispatcherPriority.Loaded);
+        }
+    }
+
+    void RefreshCompanionPointer()
+    {
+        if (!Root.IsHitTestVisible || _panel != Panel.None || _view != View.Voice || System.Windows.Input.Mouse.Captured != null) return;
+        System.Windows.Input.Mouse.Synchronize();
+        var cursor = Native.CursorPosition;
+        SyncCompanionPointerAt(PointFromScreen(new Point(cursor.X, cursor.Y)));
+    }
+
+    void SyncCompanionPointerAt(Point point)
+    {
+        var companion = MusicCompanionAt(point, allowHoverFootprint: true);
+        bool bottom = companion == BottomMusic, side = companion == Bubble || (companion == null && Bubble.IsMouseOver);
+        if (bottom == _bottomMusicHovered && side == _bubbleHovered && (companion == null || !_hovered)) return;
+        _bottomMusicHovered = bottom;
+        _bubbleHovered = side;
+        if (companion != null)
+        {
+            _hovered = false;
+            var at = TransformToDescendant(companion).Transform(point);
+            TrackCompanionBassPointer(bottom, at.X);
+        }
+        UpdateTargets();
+    }
+
+    FrameworkElement? MusicCompanionAt(Point point, bool allowHoverFootprint)
+    {
+        if (_panel != Panel.None || _view != View.Voice || _returningToBottomMusic || !WantsMusicBubble()) return null;
+
+        bool Contains(FrameworkElement element)
+        {
+            if (!element.IsVisible || !(element == BottomMusic ? BottomMusicReady : SideBubbleReady)) return false;
+            var at = element.TransformToAncestor(this).TransformBounds(new Rect(0, 0, element.Width, element.Height));
+            if (allowHoverFootprint)
+            {
+                double current = element == BottomMusic ? BottomMusicScale.ScaleX : BubbleScale.ScaleX;
+                if (current > MinScale && current < HoverScale)
+                    at = new Rect(at.TopLeft, new Size(at.Width * HoverScale / current, at.Height * HoverScale / current));
+            }
+            return at.Contains(point);
+        }
+
+        if (Contains(BottomMusic)) return BottomMusic;
+        if (!Contains(Bubble)) return null;
+        return BubblePanelAt(TransformToDescendant(Bubble).Transform(point).X) == Panel.Player ? Bubble : null;
+    }
+
+    bool TryOpenMusicCompanionAt(Point point)
+    {
+        if (MusicCompanionAt(point, allowHoverFootprint: false) is not { } target) return false;
+        OpenCompanionPlayer(target == BottomMusic);
+        return true;
     }
 
     static double PlayerLayerOpacity(double height)
@@ -532,6 +591,9 @@ public partial class MainWindow
         ApplyShape();
     }
 
+    bool SideBubbleReady => _bubbleSplit.Value > BubbleClickableSplit && !_growing;
+    bool BottomMusicReady => !_returningToBottomMusic && _normalTransition.Value > .7 && !_growing;
+
     void PlaceBubble(Rect pill, double r, double scale)
     {
         double split = _bubbleSplit.Value, bubble = Math.Max(_bubbleScale.Value, MinScale);
@@ -586,7 +648,7 @@ public partial class MainWindow
 
         BubbleScale.ScaleX = BubbleScale.ScaleY = bubble;
         BubbleBody.Opacity = _growing ? Math.Clamp(1 - _bubbleGrow.Value * 4, 0, 1) : Math.Clamp(split * 4 - 3, 0, 1);
-        Bubble.IsHitTestVisible = split > BubbleClickableSplit && !_growing;
+        Bubble.IsHitTestVisible = SideBubbleReady;
 
         // Верхний пузырь ВСЕГДА позиционируется сбоку от основного острова
         double tuck = Math.Max(r - Bubble.Height / 2, 0) * BubbleTuckFactor * (1 - Math.Clamp(split, 0, 1)) * scale;
@@ -631,7 +693,7 @@ public partial class MainWindow
                 ? _islandShiftY.Value + (pill.Height - BottomMusic.Height) * scale / 2 : targetBottomY;
             BottomMusic.Opacity = _returningToBottomMusic
                 ? 1 - PlayerLayerOpacity(pill.Height) : Math.Clamp(normProg * 2 - 0.5, 0, 1);
-            BottomMusic.IsHitTestVisible = !_returningToBottomMusic && normProg > 0.7 && !_growing;
+            BottomMusic.IsHitTestVisible = BottomMusicReady;
 
             double bottomX = (HostWidth - normWidth) / 2 + curX;
             double bottomShapeX = HostWidth / 2 + (bottomX - HostWidth / 2) / scale;
@@ -647,6 +709,7 @@ public partial class MainWindow
         }
         _bottomMusicRect = bottomShape;
         PlaceCompanionBass(musicWidth);
+        UpdateCompactBackdropVisibility();
 
         // Goo отрисовывает подложки и ободки для пилюли, верхнего пузыря и нижнего острова музыки
         Body.SetShape(pill, r, shape, _returningToBottomMusic ? PlaceReturningVoice(scale) : bottomShape);
@@ -798,6 +861,7 @@ public partial class MainWindow
             _bottomMusicWidth.Snap(_musicReturnWidth);
             _musicBubbleWanted = true;
         }
+        _refreshCompanionPointer = target == View.Voice;
         _finishingBottomMusicReturn = HasBottomMusicDestination(target);
         try { MorphTo(target); }
         finally { _finishingBottomMusicReturn = false; }

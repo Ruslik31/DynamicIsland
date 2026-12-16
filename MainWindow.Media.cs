@@ -83,6 +83,9 @@ public partial class MainWindow
             BubbleArt.Show(_cover, heading);
             NormalArt.Show(_cover, heading);
             PlayerCover.SetArt(_cover, MediaBigView.IsVisible);
+            CompactGlow.SetArt(_cover, CompactGlow.IsVisible);
+            BubbleGlow.SetArt(_cover, BubbleGlow.IsVisible);
+            BottomMusicGlow.SetArt(_cover, BottomMusicGlow.IsVisible);
             SyncAccent();
         }
 
@@ -210,7 +213,9 @@ public partial class MainWindow
 
     void TintLookPreviews(Color[] palette)
     {
-        foreach (RadioButton tile in BackdropStrip.Children) ((BackdropPreview)tile.Content).Tint(palette);
+        foreach (var strip in new[] { BackdropStrip, CompactBackdropStrip })
+            foreach (RadioButton tile in strip.Children)
+                if (tile.Content is BackdropPreview preview) preview.Tint(palette);
     }
 
     void SyncBackdrop()
@@ -226,10 +231,20 @@ public partial class MainWindow
 
     void SyncCompactAnimation()
     {
+        var kind = Settings.CompactBackdrop;
+        if (kind == Backdrop.Cover && _cover == null) kind = Backdrop.Glow;
+        CompactGlow.Configure(kind);
+        BubbleGlow.Configure(kind);
+        BottomMusicGlow.Configure(kind);
+        UpdateCompactBackdropVisibility();
+    }
+
+    void UpdateCompactBackdropVisibility()
+    {
         bool show = !Settings.GameMode && Settings.CompactMusicAnimation && _media.IsPlaying;
-        CompactGlow.SetVisible(show && _view != View.MediaBig);
-        BubbleGlow.SetVisible(show && (_bubbleSplit.Value > BubbleVisibleSplit || BubbleMusicShown || _shelf.Items.Count > 0 || _countdown.IsActive || _obs.Recording));
-        BottomMusicGlow.SetVisible(show && _normalTransition.Value > 0.05);
+        CompactGlow.SetVisible(show && ShapeOf(_view).Height < CompactMaxHeight);
+        BubbleGlow.SetVisible(show && Bubble.IsVisible);
+        BottomMusicGlow.SetVisible(show && BottomMusic.IsVisible);
     }
 
     void SyncEq()
@@ -275,15 +290,19 @@ public partial class MainWindow
             if (BubbleEq.IsVisible) moving |= BubbleEq.Tick(bands, level, playing, now, dt);
             if (NormalEq.IsVisible) moving |= NormalEq.Tick(bands, level, playing, now, dt);
         }
+        bool expandedSpectrum = Settings.Backdrop is Backdrop.Matrix or Backdrop.Stars or Backdrop.MatrixAndStars &&
+            (PlayerMatrix.IsVisible || PlayerStars.IsVisible);
+        if (expandedSpectrum || CompactGlow.UsesSpectrum || BubbleGlow.UsesSpectrum || BottomMusicGlow.UsesSpectrum)
+            _backdropLevels.Follow(bands, Eq, playing, dt);
         moving |= Settings.Backdrop switch
         {
             Backdrop.Glow => Glow.Tick(Eq, now, dt),
             Backdrop.Cover => PlayerCover.Tick(Eq, playing, now, dt),
-            _ => AdvanceBackdrop(bands, playing, now, dt),
+            _ => AdvanceBackdrop(playing, now, dt),
         };
-        if (CompactGlow.IsVisible) moving |= CompactGlow.Tick(Eq, now, dt);
-        if (BubbleGlow.IsVisible) moving |= BubbleGlow.Tick(Eq, now, dt);
-        if (BottomMusicGlow.IsVisible) moving |= BottomMusicGlow.Tick(Eq, now, dt);
+        if (CompactGlow.IsVisible) moving |= CompactGlow.Tick(Eq, _backdropLevels, playing, now, dt);
+        if (BubbleGlow.IsVisible) moving |= BubbleGlow.Tick(Eq, _backdropLevels, playing, now, dt);
+        if (BottomMusicGlow.IsVisible) moving |= BottomMusicGlow.Tick(Eq, _backdropLevels, playing, now, dt);
         moving |= UpdateMiniProgress(playing, now, dt);
         return IsEqVisible && (playing || moving);
     }
@@ -311,9 +330,8 @@ public partial class MainWindow
         ArtRing.Opacity = ring ? compact : 0;
     }
 
-    bool AdvanceBackdrop(float[]? bands, bool playing, double now, double dt)
+    bool AdvanceBackdrop(bool playing, double now, double dt)
     {
-        _backdropLevels.Follow(bands, Eq, playing, dt);
         Backdrop backdrop = Settings.Backdrop;
         bool moving = backdrop.HasFlag(Backdrop.Matrix) && PlayerMatrix.Tick(_backdropLevels);
         if (backdrop.HasFlag(Backdrop.Stars)) moving |= PlayerStars.Tick(_backdropLevels, playing, now, dt);

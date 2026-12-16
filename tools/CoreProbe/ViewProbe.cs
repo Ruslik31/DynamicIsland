@@ -335,6 +335,13 @@ static class ViewProbe
                         return;
                     }
                 }
+                if (Environment.GetCommandLineArgs().Contains("--companion-reopen"))
+                {
+                    await CompanionProbe.Run(window, morph, voice.GetType());
+                    finished = true;
+                    app.Shutdown();
+                    return;
+                }
                 if (Environment.GetCommandLineArgs().Contains("--bass-preview"))
                 {
                     const BindingFlags settingsPrivate = BindingFlags.Static | BindingFlags.NonPublic;

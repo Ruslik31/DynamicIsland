@@ -120,7 +120,7 @@ public partial class MainWindow
         if (_views.ContainsKey(View.Lyrics)) SyncLyricsSwitches(animate);
         if (_views.ContainsKey(View.Look))
         {
-            CompactMusicAnimationSwitch.Set(Settings.CompactMusicAnimation, animate);
+
             CollapseDelaySegments.Set(Settings.CollapseDelayChoice, animate);
         }
         SyncDiscordSwitches(animate);
@@ -279,10 +279,12 @@ public partial class MainWindow
         RefreshLookPage();
     }
 
-    void CompactMusicAnimation_Click(object sender, RoutedEventArgs e)
+    void CompactBackdropRow_Click(object sender, RoutedEventArgs e) => ToggleLookTiles(CompactBackdropTiles);
+
+    void CompactBackdropTile_Click(object sender, RoutedEventArgs e)
     {
-        Settings.CompactMusicAnimation = !Settings.CompactMusicAnimation;
-        UpdateSwitches(true);
+        Settings.CompactBackdropChoice = CompactBackdropStrip.Children.IndexOf((UIElement)sender);
+        RefreshLookPage();
         SyncCompactAnimation();
         SyncEq();
     }
@@ -355,6 +357,7 @@ public partial class MainWindow
     {
         _openLookTiles = tiles == _openLookTiles ? null : tiles;
         SlideLookTiles(BackdropTiles, BackdropChevron);
+        SlideLookTiles(CompactBackdropTiles, CompactBackdropChevron);
         SlideLookTiles(LyricChangeTiles, LyricChangeChevron);
         SlideLookTiles(HoverTiles, HoverChevron);
     }
@@ -448,7 +451,9 @@ public partial class MainWindow
         GlassSwitch.Set(Settings.Glass, LookView.IsVisible);
         PageElement<Segments>(LookView, "MusicBassSegments").Set((int)Settings.MusicBassMode, LookView.IsVisible);
         SyncBassPreview();
-        CompactMusicAnimationSwitch.Set(Settings.CompactMusicAnimation, LookView.IsVisible);
+        var compactTile = (RadioButton)CompactBackdropStrip.Children[Settings.CompactBackdropChoice];
+        compactTile.IsChecked = true;
+        CompactBackdropText.Text = Settings.CompactBackdrop == Backdrop.MatrixAndStars ? "Точки и звёзды" : (string)compactTile.Tag;
         CollapseDelaySegments.Set(Settings.CollapseDelayChoice, LookView.IsVisible);
         ((RadioButton)BackdropStrip.Children[(int)Settings.Backdrop]).IsChecked = true;
         ((RadioButton)LyricChangeStrip.Children[(int)Settings.LyricChange]).IsChecked = true;

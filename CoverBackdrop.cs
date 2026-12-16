@@ -28,6 +28,16 @@ public sealed class CoverBackdrop : Grid
     readonly TranslateTransform _drift = new(0, 0);
     readonly Border _scrim;
 
+    readonly bool _compact;
+    internal bool Compact
+    {
+        init
+        {
+            _compact = value;
+            if (value) ((BlurEffect)_layers.Effect).Radius = 21;
+        }
+    }
+
     Border? _shown;
     ImageSource? _art;
     double _level, _angle, _time;
@@ -108,7 +118,7 @@ public sealed class CoverBackdrop : Grid
         _scale.ScaleX = _scale.ScaleY = pulse;
         _rotate.Angle = _angle;
         _drift.X = DriftX * Math.Sin(_time * 0.31);
-        _drift.Y = DriftY * Math.Cos(_time * 0.27);
+        _drift.Y = (_compact ? 3 : DriftY) * Math.Cos(_time * 0.27);
         _layers.Opacity = BaseOpacity + BeatOpacity * _level;
 
         return moved;

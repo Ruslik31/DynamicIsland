@@ -384,6 +384,11 @@ public partial class MainWindow
             ShowPanelAndCheckUpdate(Panel.Update);
             return;
         }
+        if (clickedPanel == Panel.Player)
+        {
+            OpenCompanionPlayer(bottom: false);
+            return;
+        }
         SelectPanel(clickedPanel);
         UpdateView();
         UpdateTargets();
@@ -474,12 +479,22 @@ public partial class MainWindow
             return;
         }
 
-        Rect origin = _bottomMusicRect;
+        OpenCompanionPlayer(bottom: true);
+    }
+
+    void OpenCompanionPlayer(bool bottom)
+    {
+        Rect origin = bottom ? _bottomMusicRect : Rect.Empty;
         SelectPanel(Panel.Player);
         _openingFromBottomMusic = !origin.IsEmpty;
         try { UpdateView(); }
         finally { _openingFromBottomMusic = false; }
-        BeginGrowFromBottomMusic(origin);
+        if (bottom) BeginGrowFromBottomMusic(origin);
+        else
+        {
+            UpdateTargets();
+            BeginGrowFromBubble();
+        }
         _collapseTimeout.Start(LongCollapseDelay);
     }
 

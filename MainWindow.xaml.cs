@@ -644,7 +644,11 @@ public partial class MainWindow : Window
             }
         }
         bool changed = target != _view;
-        if (changed) MorphTo(target);
+        if (changed)
+        {
+            if (_view == View.MediaBig && target == View.Voice) _refreshCompanionPointer = true;
+            MorphTo(target);
+        }
 
         // музыка начала или перестала играть в звонке: пузырь должен выйти из острова или влиться обратно
         bool musicBubble = WantsMusicBubble();

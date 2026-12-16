@@ -79,6 +79,7 @@ public partial class MainWindow
             _morphing = true;
             UpdateTargets();
         }
+        else StartShapeLoop();
     }
 
 
