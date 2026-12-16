@@ -483,6 +483,8 @@ static class ViewProbe
                         throw new Exception("Treble-only signal should move just the high-frequency ear");
                     var levels = (double[])typeof(Equalizer).GetField("_levels", Hidden)!.GetValue(window.Eq)!;
                     Array.Fill(levels, .9);
+                    // Check the accent independently of the clock-driven greeting, blink or track shake.
+                    musicBass.Place(musicBass.CurrentPose with { Gesture = default, Blink = 0, Smile = 0, Sleep = 0 });
                     musicBass.Dance(new BassRhythm.Frame(.4, .4));
                     var dancingInk = musicBass.TransformToAncestor(window.Island).TransformBounds(MascotInk(musicBass));
 
@@ -491,6 +493,7 @@ static class ViewProbe
                         BassMascot.EyeBarHeight(11, 1, 1, 1) != 14)
                         throw new Exception("Strong and weak bands no longer move the ear and eye bars like the upstream equations");
                     musicAccent.Color = Colors.SpringGreen;
+                    window.UpdateLayout();
                     if (!RendersTintedEarsAboveRim(window, dancingInk, pillRect, RimTint.Green))
                         throw new Exception("Playing Bass ears did not update to the green accent above the rim");
                     musicBass.Dance(default);

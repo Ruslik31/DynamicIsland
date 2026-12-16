@@ -32,7 +32,7 @@ The first stable release after the 1.7.6 refactor. It brings upstream Dynamic Is
 - Kept the dedicated Discord call view and its call controls; the normal Windows mixer is a separate page.
 - Fixed reopening the music companion immediately after closing it, without moving the mouse. The click goes to music, not to the main Discord island, even during the return animation.
 - Fixed the fading companion intercepting clicks on the expanded player. Mini, side, and lower layouts keep their own placement and input.
-- The companion always supports horizontal track swipes. The main island has a separate opt-in switch. Choose whether a left swipe means Previous or Next; the right swipe does the opposite.
+- The companion always supports horizontal track swipes. The standalone music island has a separate opt-in switch. The main Discord island still moves horizontally during a call, even when track swipes are enabled. Choose whether a left swipe means Previous or Next; the right swipe does the opposite.
 - Horizontal swipes stay on their axis. Only a deliberate vertical gesture changes the companion position, and dragging is bounded to the display.
 - Discord microphone and connection-mode controls retain accessible descriptions without adding floating tooltips.
 
@@ -86,7 +86,7 @@ The first stable release after the 1.7.6 refactor. It brings upstream Dynamic Is
 - Управление звонком и громкостью участников осталось на своём месте. Системный микшер Windows вынесен отдельно.
 - Исправили быстрый повторный клик по музыке после закрытия карточки. Не нужно уводить курсор: даже пока идёт анимация, открывается музыка, а не главный остров Discord.
 - Закрывающийся островок больше не перехватывает нажатия у раскрытого плеера. Режимы «Мини», «Сбоку» и «Снизу» сохранили свои позиции и управление.
-- Дополнительная музыка всегда переключает треки свайпом. В главном острове это отдельная настройка. Можно выбрать, переключает ли свайп влево на предыдущий или следующий трек.
+- Дополнительная музыка всегда переключает треки свайпом. Для самостоятельного музыкального острова это отдельная настройка. Главный остров Discord по-прежнему перетаскивается влево и вправо даже при включённом свайпе. Можно выбрать, переключает ли свайп влево на предыдущий или следующий трек.
 - При горизонтальном жесте островок не тянется вниз и не улетает за экран. Положение меняется только при намеренном вертикальном жесте.
 - Для кнопки микрофона и переключателя способа подключения оставили доступные описания вместо всплывающих подсказок.
 

@@ -308,6 +308,25 @@ static class CompanionProbe
             throw new Exception("Both toggles off retained a mascot");
         Console.WriteLine("PASS real WPF rendering: combined rim ears plus cat, cat alone, ears alone and both off");
 
+        Set("_trackSwipe", true);
+        var grab = app.GetField("_grab", hidden)!;
+        bool MainDragUses(string expected)
+        {
+            Call("BeginHorizontalGrab");
+            bool correct = grab.GetValue(window)!.ToString() == expected;
+            grab.SetValue(window, Enum.Parse(grab.FieldType, "None"));
+            return correct;
+        }
+        if (View() != "Voice" || !MainDragUses("Move"))
+            throw new Exception("Music playback with track swipes enabled blocked moving the main Discord island");
+        Set("_discordEnabled", false);
+        Call("UpdateView");
+        if (View() != "Media" || !MainDragUses("TrackLean"))
+            throw new Exception("The standalone main music island lost its opt-in track swipe");
+        Set("_discordEnabled", true);
+        Call("UpdateView");
+        Console.WriteLine("PASS main Discord always moves during music; solo music still honors its track-swipe switch");
+
         var skip = app.GetField("_skipDirection", hidden)!;
         foreach (bool leftNext in new[] { false, true })
         {

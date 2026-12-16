@@ -115,8 +115,7 @@ public partial class MainWindow
             if (Math.Abs(moved.X) < DragThreshold && Math.Abs(moved.Y) < DragThreshold) return;
             if (Math.Abs(moved.X) > Math.Abs(moved.Y))
             {
-                if (ShouldLeanMain(Settings.TrackSwipe, IsMediaActive)) _grab = Grab.TrackLean;
-                else BeginMove();
+                BeginHorizontalGrab();
             }
             else
             {
@@ -137,6 +136,13 @@ public partial class MainWindow
     // Окно едет вслед за курсором, поэтому отсчитываем от экрана, а не от окна: внутри окна курсор при этом стоит на месте
     double CursorX => Native.CursorPosition.X / VisualTreeHelper.GetDpi(this).DpiScaleX;
     double CursorY => Native.CursorPosition.Y / VisualTreeHelper.GetDpi(this).DpiScaleY;
+
+    void BeginHorizontalGrab()
+    {
+        bool discordIsMain = _view is View.Voice or View.VoiceBig;
+        if (!discordIsMain && ShouldLeanMain(Settings.TrackSwipe, IsMediaActive)) _grab = Grab.TrackLean;
+        else BeginMove();
+    }
 
     void BeginMove()
     {

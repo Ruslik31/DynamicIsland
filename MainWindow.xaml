@@ -1907,7 +1907,7 @@
                             </Grid>
                         </Button>
                         <Button Style="{StaticResource MenuRowButton}" Click="MenuTrackSwipe_Click"
-                                AutomationProperties.HelpText="Включает смену трека горизонтальным жестом на основном острове.">
+                                AutomationProperties.HelpText="Включает смену трека горизонтальным жестом на острове музыки. Главный остров Discord по-прежнему можно перетаскивать.">
                             <Grid>
                                 <local:Icon Style="{StaticResource RowIcon}" Kind="Note"/>
                                 <TextBlock Style="{StaticResource RowLabel}" Text="Смена треков свайпом"/>
