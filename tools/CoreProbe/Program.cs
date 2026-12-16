@@ -30,6 +30,7 @@ static class Program
     static int Main(string[] args)
     {
         if (args.Contains("--preview")) return ViewProbe.Run();
+        if (args.Contains("--pointer-lyric")) return PointerProbe.Run();
         var clock = new ManualTime();
         var timer = new Countdown(clock);
         timer.Start(TimeSpan.FromSeconds(60));

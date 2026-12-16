@@ -7,6 +7,17 @@ public partial class MainWindow
 {
     PointerLyric? _pointerLyric;
     bool _pointerLyricBroken;
+    double _pointerLastUsed;
+
+    void ReleasePointerLyric()
+    {
+        var overlay = _pointerLyric;
+        _pointerLyric = null;
+        Closed -= ReleasePointerLyricOnClose;
+        overlay?.Dispose();
+    }
+
+    void ReleasePointerLyricOnClose(object? sender, EventArgs e) => ReleasePointerLyric();
 
     void PointerLyric_Click(object sender, RoutedEventArgs e)
     {
@@ -14,20 +25,33 @@ public partial class MainWindow
         Settings.PointerLyric = picked != PointerLyricOff;
         if (Settings.PointerLyric) Settings.PointerLyricShape = (PointerLyricShape)(picked - FirstPointerLyricShape);
         UpdateSwitches(true);
-        _pointerLyric?.Reshape();
         UpdatePointerLyric();
     }
 
     void UpdatePointerLyric()
     {
+        if (!Settings.PointerLyric || !Settings.Lyrics || !Settings.Music)
+        {
+            if (_pointerLyric != null) ReleasePointerLyric();
+            return;
+        }
+        if (_pointerLyricBroken) return;
         (string text, double sung, double seconds) = PointerLyricLine();
-        if ((text.Length == 0 && _pointerLyric == null) || _pointerLyricBroken) return;
+        double now = _clock.Elapsed.TotalSeconds;
+        if (text.Length > 0 && !_hovered) _pointerLastUsed = now;
+        else if (_pointerLyric == null) return;
+        else if (now - _pointerLastUsed >= 30)
+        {
+            ReleasePointerLyric();
+            return;
+        }
 
         if (_pointerLyric == null)
         {
             try
             {
                 _pointerLyric = new PointerLyric((FontFamily)FindResource("Display"), () => _hovered);
+                Closed += ReleasePointerLyricOnClose;
             }
             catch (Exception ex)
             {
@@ -45,7 +69,7 @@ public partial class MainWindow
         {
             App.Log(ex);
             _pointerLyricBroken = true;
-            _pointerLyric.ShowLine("", 0, 0);
+            ReleasePointerLyric();
         }
     }
 
@@ -58,7 +82,7 @@ public partial class MainWindow
 
     (string Text, double Sung, double Seconds) PointerLyricLine()
     {
-        if (!Settings.Music || !Settings.PointerLyric || !Settings.Lyrics || !_media.IsPlaying || _hiddenByFullscreen) return ("", 0, 0);
+        if (!_media.IsPlaying || _hiddenByFullscreen) return ("", 0, 0);
 
         LyricsService.Line[] lines = _lyrics.LinesFor(_media.Duration);
         TimeSpan at = LyricTime;
