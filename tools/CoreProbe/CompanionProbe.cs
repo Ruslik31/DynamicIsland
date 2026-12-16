@@ -44,6 +44,12 @@ static class CompanionProbe
         var poseField = typeof(BassMascot).GetField("_pose", hidden)!;
         ((Spring)app.GetField("_userScale", hidden)!.GetValue(window)!).Snap(1.2);
         object voicePanel = Enum.Parse(noPanel.GetType(), "Voice");
+        // A one-avatar call can hit the actual minimum. The spring overshoots it when closing.
+        var voiceWidthField = app.GetField("_voiceWidth", hidden)!;
+        var regularVoiceWidth = voiceWidthField.GetValue(window);
+        voiceWidthField.SetValue(window, 64d);
+        var bodyWidth = (Spring)app.GetField("_width", hidden)!.GetValue(window)!;
+        bool undershot = false;
         Call("UpdateView");
         await Task.Delay(350);
         var overlay = (DiscordEarOverlay)app.GetField("_discordEarOverlay", hidden)!.GetValue(window)!;
@@ -61,6 +67,7 @@ static class CompanionProbe
                     Call("UpdateTargets");
                 }
                 if (frame is 14 or 32) Call("StayOnTop");
+                if (panel == noPanel && bodyWidth.Value < 63.999) undershot = true;
                 if (!voiceCat.IsVisible || !voiceCat.ExternalEars || overlay.DrawingBounds.IsEmpty || !IsWindowVisible(overlay.Handle))
                     throw new Exception($"The Discord ear overlay flickered at frame {frame} while switching to {View()}");
                 ViewProbe.CheckEarRegion(window, voiceCat, (BassMascot.Pose)poseField.GetValue(voiceCat)!);
@@ -79,6 +86,9 @@ static class CompanionProbe
                 }
             }
         }
+        if (!undershot) throw new Exception("Narrow Discord regression did not exercise the closing spring overshoot");
+        voiceWidthField.SetValue(window, regularVoiceWidth);
+        Call("UpdateTargets");
         hoverFlag.SetValue(window, false);
         var mainHwnd = new System.Windows.Interop.WindowInteropHelper(window).Handle;
         if (GetWindow(overlay.Handle, 4) != mainHwnd)

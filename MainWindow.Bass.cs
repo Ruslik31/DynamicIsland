@@ -375,7 +375,7 @@ public partial class MainWindow
         double now = _clock.Elapsed.TotalSeconds;
         bool rimEars = Settings.DiscordBassEarsOnly, earsOnly = !_discordBassFaceEnabled;
         Rect voicePill = _returningToBottomMusic ? _returnVoiceRim : pill;
-        bool showCall = voice && !voicePill.IsEmpty && voicePill.Width >= 64;
+        bool showCall = voice && !voicePill.IsEmpty;
         _discordBass?.SetVisible(showCall);
         if (showCall && _discordBass is { } call)
         {
@@ -388,7 +388,11 @@ public partial class MainWindow
             double badgeWidth = BassBadgeWidth * call.FaceScale;
             double badgeLeft = voicePill.Right - badgeWidth - 8 - 8 * expanded;
             double exposedCall = Math.Min(voiceRoom, headroom);
-            var voiceRim = rimEars ? new Rect(voicePill.Left, voicePill.Top, voicePill.Width, 34)
+            // The one-avatar pill can spring slightly below its 64 DIP resting width.
+            // Keep the ears drawable and centered without changing the body or its animation.
+            double earWidth = Math.Max(voicePill.Width, BassMascot.MinimumPillWidth);
+            double earLeft = voicePill.Left + (voicePill.Width - earWidth) / 2;
+            var voiceRim = rimEars ? new Rect(earLeft, voicePill.Top, earWidth, 34)
                 : new Rect(badgeLeft, voicePill.Top + headroom - exposedCall, badgeWidth, 34 - headroom);
             call.Place(new(voiceRim, rimEars ? DiscordEarHeadroom : headroom, 0, 0, _discordBassMotion.Gaze.Value,
                 Math.Clamp(_discordBassMotion.Sleep.Value, 0, 1),

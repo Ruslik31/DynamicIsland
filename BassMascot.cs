@@ -219,8 +219,9 @@ public sealed class BassMascot : FrameworkElement
         }
     }
 
+    internal const double MinimumPillWidth = 64;
     internal Pose CurrentPose => _pose;
-    internal bool CanDrawEars => IsVisible && Opacity > .02 && _pose.Pill.Width >= 64 && EarRoom > 1;
+    internal bool CanDrawEars => IsVisible && Opacity > .02 && _pose.Pill.Width >= MinimumPillWidth && EarRoom > 1;
 
     internal void DrawDetachedEars(DrawingContext dc)
     {
@@ -243,7 +244,7 @@ public sealed class BassMascot : FrameworkElement
     void DrawMascot(DrawingContext dc, bool drawEars)
     {
         Rect pill = _pose.Pill;
-        if (pill.Width < 64) return;
+        if (pill.Width < MinimumPillWidth) return;
         double half = pill.Width / 2, mid = pill.Height / 2;
         double music = _pose.Music, clock = _pose.Clock * (1 - music);
         double playing = music * (1 - _pose.Sleep);
@@ -298,7 +299,7 @@ public sealed class BassMascot : FrameworkElement
     internal void AppendEarRegions(Visual window, double dpi, List<Native.EarRegion> regions)
     {
         double room = EarRoom;
-        if (!IsVisible || Opacity <= .02 || _pose.Pill.Width < 64 || room <= 1 ||
+        if (!IsVisible || Opacity <= .02 || _pose.Pill.Width < MinimumPillWidth || room <= 1 ||
             VisualTreeHelper.GetParent(this) is not System.Windows.Controls.Canvas layer) return;
         var toWindow = layer.TransformToAncestor(window);
         double left = System.Windows.Controls.Canvas.GetLeft(this);
