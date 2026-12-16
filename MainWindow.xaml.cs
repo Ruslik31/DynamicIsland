@@ -18,12 +18,14 @@ public partial class MainWindow : Window
         Idle, Media, Timer, Record, Volume, Charge, Headset, Focus, Toast, Notice, MediaBig, IdleBig, TimerBig, TimerSet, RecordBig, RecordSet,
         Menu, Settings, Look, Shelf, Weather, Place, Qr, Update, Lyrics, Loading,
         Voice, VoiceBig, Message, Discord, DiscordVoice, DiscordMessages,
+        Activities,
     }
 
     enum Panel
     {
         None, Player, Timer, TimerSet, Record, Menu, Settings, Look, Shelf, Weather, Place, Qr, Update, Lyrics,
         Voice, Discord, DiscordVoice, DiscordMessages,
+        Activities,
     }
 
     readonly record struct PillShape(double Width, double Height, double Radius);
@@ -47,7 +49,8 @@ public partial class MainWindow : Window
         [View.RecordBig] = new(340, 92, 40),
         [View.RecordSet] = new(320, 92, 40),
         [View.Menu] = new(300, 390, 34),
-        [View.Settings] = new(320, 460, 34),
+        [View.Settings] = new(320, 495, 34),
+        [View.Activities] = new(340, 172, 34),
         [View.Look] = new(352, LookHeight, 34),
         [View.Shelf] = new(380, 136, 34),
         [View.Weather] = new(340, 190, 34),
@@ -80,7 +83,7 @@ public partial class MainWindow : Window
 
     static readonly View[] MenuPages = [View.Discord, View.Settings, View.Look, View.TimerSet, View.TimerBig, View.RecordSet, View.RecordBig, View.Shelf, View.Weather, View.Qr];
 
-    static readonly View[] SettingsPages = [View.Update, View.Lyrics];
+    static readonly View[] SettingsPages = [View.Update, View.Lyrics, View.Activities];
 
     static readonly View[] DiscordPages = [View.DiscordVoice, View.DiscordMessages];
 
@@ -358,6 +361,7 @@ public partial class MainWindow : Window
             Safely(_network.Dispose);
             Safely(_weather.Dispose);
             Safely(_lyrics.Dispose);
+            Safely(StopActivityReader);
             Safely(_spectrum.Dispose);
             Safely(_audio.Dispose);
         };
@@ -516,6 +520,7 @@ public partial class MainWindow : Window
         if (_ticks % HeadsetReadTicks == 1) Safely(() => ReadHeadset(_audio.Device));
         Safely(() => UpdateLyric());
         Safely(UpdatePointerLyric);
+        if (_view == View.Activities && Settings.Activities) _ = ScanActivitiesAsync();
         Safely(UpdateTimer);
         Safely(UpdateRecord);
         if (_ticks % FullscreenCheckTicks == 0)
@@ -541,6 +546,7 @@ public partial class MainWindow : Window
         {
             Panel.Menu => View.Menu,
             Panel.Settings => View.Settings,
+            Panel.Activities => View.Activities,
             Panel.Look => View.Look,
             Panel.Update => View.Update,
             Panel.Lyrics => View.Lyrics,
@@ -624,6 +630,7 @@ public partial class MainWindow : Window
         PillShape from = ShapeOf(previous);
         FrameworkElement next = EnsureView(target);
         _view = target;
+        if (previous == View.Activities || target == View.Activities) SyncActivityReader();
         if (target == View.MediaBig) UpdatePlayerLyrics(true);
         else ShowLyricsPlaceholder(false);
 
@@ -698,6 +705,7 @@ public partial class MainWindow : Window
         View.MediaBig when _playerHasLyricRoom => PillShapes[view] with { Height = PlayerHeight + PlayerLyricsHeight },
         View.RecordSet => PillShapes[view] with { Width = RecordSetView.Width },
         View.Update when _views.TryGetValue(view, out var update) => PillShapes[view] with { Height = update.Height },
+        View.Activities when _views.TryGetValue(view, out var activities) => PillShapes[view] with { Height = activities.Height },
         View.Weather => PillShapes[view] with { Height = WeatherView.Height },
         View.Place => PillShapes[view] with { Height = PlaceView.Height },
         View.Look when _views.TryGetValue(view, out var look) => PillShapes[view] with { Height = look.Height },

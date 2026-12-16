@@ -75,6 +75,35 @@ static class Program
         lyricCache.Clear();
         Check(lyricCache.Find("rich") == null, "lyrics cache releases retained tracks on disposal");
 
+        Check(ActivityService.FromCaption("explorer", "46% complete") is { Percent: 46, IsDownload: false } &&
+            ActivityService.FromCaption("fdm", "7.5%") is { Percent: 7, IsDownload: true } &&
+            ActivityService.FromCaption("unrelated", "46%") == null, "activities accept progress only from supported applications");
+        var activityFolder = Directory.CreateTempSubdirectory("island-activity-");
+        string incomplete = Path.Combine(activityFolder.FullName, "fixture.zip.part");
+        string complete = Path.Combine(activityFolder.FullName, "ignored.zip");
+        try
+        {
+            DateTime now = DateTime.UtcNow;
+            File.WriteAllBytes(incomplete, [1, 2]);
+            File.WriteAllBytes(complete, [3, 4]);
+            File.SetLastWriteTimeUtc(incomplete, now);
+            using var activity = new ActivityService();
+            Check(activity.Downloads(activityFolder.FullName, now).Single() is { Name: "fixture.zip", IsDownload: true, Waiting: false },
+                "activities show partial downloads, not completed files");
+            Check(activity.Downloads(activityFolder.FullName, now.AddSeconds(6)).Single().Waiting &&
+                !activity.Downloads(activityFolder.FullName, now.AddMinutes(1)).Any(),
+                "activities mark stalled downloads and stop showing stale entries");
+            File.AppendAllText(incomplete, "bytes");
+            Check(activity.Downloads(activityFolder.FullName, now.AddMinutes(1)).Single() is { Waiting: false },
+                "activities detect a growing partial download");
+        }
+        finally
+        {
+            File.Delete(incomplete);
+            File.Delete(complete);
+            activityFolder.Delete();
+        }
+
         var place = Settings.ParsePlace(["City", "Region", "-25.6", "130.1"]);
         Check(place?.Latitude == -25.6 && place.Longitude == 130.1, "locale-independent coordinates");
         Check(Settings.ParsePlace(["x", "", "NaN", "1"]) == null && Settings.ParsePlace(["x", "", "0", "181"]) == null, "invalid coordinates");

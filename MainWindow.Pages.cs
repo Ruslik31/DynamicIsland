@@ -15,7 +15,7 @@ public partial class MainWindow
         if (_views.TryGetValue(key, out var existing)) return existing;
 
         var template = (DataTemplate)Host.Resources["Lazy" + key];
-        var page = (Grid)template.LoadContent();
+        var page = (FrameworkElement)template.LoadContent();
         PrepareView(page);
         _views.Add(key, page);
         Host.Children.Add(page);
@@ -32,6 +32,12 @@ public partial class MainWindow
                 break;
             case View.Lyrics:
                 SyncLyricsSwitches(false);
+                break;
+            case View.Activities:
+                var activities = (ActivitiesView)page;
+                activities.Back += () => ShowPanel(Panel.Settings);
+                activities.Changed += SyncActivityReader;
+                activities.Refresh([]);
                 break;
             case View.Update:
                 var snapshot = CurrentUpdateSnapshot();

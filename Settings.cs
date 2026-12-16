@@ -99,6 +99,7 @@ static class Settings
     static bool _network = ReadSwitch(nameof(Network)), _hideFullscreen = ReadSwitch(nameof(HideFullscreen), false);
     static bool _rim = ReadSwitch(nameof(Rim)), _appVolume = ReadSwitch(nameof(AppVolume));
     static bool _weather = ReadSwitch(nameof(Weather));
+    static bool _activities = ReadSwitch(nameof(Activities), false);
     static bool _pointerLyric = ReadSwitch(nameof(PointerLyric), false);
     static bool _lyricParting = ReadSwitch(nameof(LyricParting));
     static PointerLyricShape _pointerLyricShape = (PointerLyricShape)Math.Clamp(Read(nameof(PointerLyricShape), 0), 0, (int)PointerLyricShape.Line);
@@ -389,6 +390,12 @@ static class Settings
     {
         get => _network;
         set => Write(nameof(Network), _network = value);
+    }
+
+    public static bool Activities
+    {
+        get => _activities;
+        set => Write(nameof(Activities), _activities = value);
     }
 
     public static bool Weather

@@ -514,7 +514,7 @@
             <Grid x:Name="Host">
                 <Grid.Resources>
                     <DataTemplate x:Key="LazySettings">
-                        <Grid x:Name="SettingsView" Width="320" Height="460" HorizontalAlignment="Center" VerticalAlignment="Top">
+                        <Grid x:Name="SettingsView" Width="320" Height="495" HorizontalAlignment="Center" VerticalAlignment="Top">
                             <local:RowList Margin="10,8,10,0">
                                 <Button Style="{StaticResource BackButton}" Content="НАСТРОЙКИ" Click="SettingsBack_Click"/>
                                 <Button Style="{StaticResource RowButton}" Click="Music_Click">
@@ -532,6 +532,13 @@
                                             <TextBlock x:Name="LyricsState" Foreground="{StaticResource Dim}" VerticalAlignment="Center"/>
                                             <local:Icon Style="{StaticResource RowChevron}" Margin="8,1,0,0"/>
                                         </StackPanel>
+                                    </Grid>
+                                </Button>
+                                <Button Style="{StaticResource RowButton}" Click="OpenActivities_Click">
+                                    <Grid>
+                                        <local:Icon Style="{StaticResource RowIcon}" Kind="Folder"/>
+                                        <TextBlock Style="{StaticResource RowLabel}" Text="Текущие операции"/>
+                                        <local:Icon Style="{StaticResource RowChevron}"/>
                                     </Grid>
                                 </Button>
                                 <Button Style="{StaticResource RowButton}" Click="Rim_Click">
@@ -590,6 +597,9 @@
                                 </Button>
                             </local:RowList>
                         </Grid>
+                    </DataTemplate>
+                    <DataTemplate x:Key="LazyActivities">
+                        <local:ActivitiesView Width="340" Height="172" HorizontalAlignment="Center" VerticalAlignment="Top"/>
                     </DataTemplate>
                     <DataTemplate x:Key="LazyLyrics">
                         <Grid x:Name="LyricsPage" Width="352" Height="312" HorizontalAlignment="Center" VerticalAlignment="Top">

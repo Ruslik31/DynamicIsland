@@ -117,6 +117,9 @@ static class ViewProbe
                     string[] pages = ["Settings", "Look", "Lyrics", "Update"];
                     if (pages.Any(name => views.Contains(Key(name))))
                         throw new Exception("Settings pages were allocated at startup");
+                    if (views.Contains(Key("Activities")) || type.GetField("_activityReader", Hidden)!.GetValue(window) != null)
+                        throw new Exception("Activities scanned or allocated at startup");
+
                     type.GetMethod("UpdateSwitches", Hidden)!.Invoke(window, [false]);
                     type.GetMethod("RefreshLookPage", Hidden)!.Invoke(window, null);
                     var refreshUpdate = type.GetMethod("RefreshUpdatePage", Hidden)!;
@@ -167,6 +170,16 @@ static class ViewProbe
                         badge.Text != "v1.7.9")
                         throw new Exception("Lazy update controls did not pick up the prior background result");
                     Console.WriteLine("PASS persisted settings and background update state hydrate on first open");
+                    var activityKey = Key("Activities");
+                    morph.Invoke(window, [activityKey]);
+                    type.GetMethod("ApplyActivityRows", Hidden)!.Invoke(window,
+                        [new LiveTask[] { new("Synthetic file", "Test only", "45%", 45) }]);
+                    await Task.Delay(350);
+                    if (views[activityKey] is not ActivitiesView activity || !activity.IsVisible || activity.Tasks.Children.Count != 1
+                        || type.GetField("_activityReader", Hidden)!.GetValue(window) != null)
+                        throw new Exception("Activity preview failed or started reading user files");
+                    Console.WriteLine("PASS opt-in activity panel renders synthetic rows without scanning user data");
+
                     finished = true;
                     app.Shutdown();
                     return;
