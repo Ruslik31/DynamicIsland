@@ -40,10 +40,26 @@ static class Program
             Console.WriteLine($"Windows exposed {channels} audio channels; volume callback registered: {audio.Listening}");
             return channels != 0 && !audio.Listening ? 1 : 0;
         }
-        Check(Settings.SelectBassMode(true, false, changingEars: true, value: true) == (false, true) &&
-            Settings.SelectBassMode(false, true, changingEars: false, value: true) == (true, false) &&
-            Settings.SelectBassMode(false, true, changingEars: true, value: false) == (false, false),
-            "cat and ears modes are mutually exclusive and can both be off");
+        Check(Settings.ResolveBassCat(-1, true, false) && !Settings.ResolveBassCat(-1, true, true) &&
+            Settings.ResolveBassCat(1, false, true) && !Settings.ResolveBassCat(0, true, false),
+            "legacy selection migrates once; cat and ears then keep independent saved values");
+        Check(!MainWindow.ShouldLeanMain(false, true) && !MainWindow.ShouldLeanMain(true, false) &&
+            MainWindow.ShouldLeanMain(true, true) && MainWindow.TrackDirection(-50, 0) == 1 &&
+            MainWindow.TrackDirection(50, 0) == -1 && MainWindow.TrackDirection(10, 0) == 0 &&
+            MainWindow.TrackDirection(-14, -600) == 1, "main swipe is opt-in and follows upstream track direction and fling threshold");
+        Check(MainWindow.ChooseDockAxis(new System.Windows.Vector(-34, 24)) == MainWindow.DockAxis.Horizontal &&
+            MainWindow.ChooseDockAxis(new System.Windows.Vector(11, 40)) == MainWindow.DockAxis.Vertical &&
+            MainWindow.ChooseDockAxis(new System.Windows.Vector(2, 4)) == MainWindow.DockAxis.None &&
+            MainWindow.DockDragOffset(MainWindow.DockAxis.Horizontal, new System.Windows.Vector(-1000, 1000), false).Y == 0 &&
+            MainWindow.DockDragOffset(MainWindow.DockAxis.Vertical, new System.Windows.Vector(-1000, 1000), true).X == 0 &&
+            !MainWindow.DockChangesLayout(MainWindow.DockAxis.Horizontal, new System.Windows.Vector(-100, 100), false) &&
+            MainWindow.DockChangesLayout(MainWindow.DockAxis.Vertical, new System.Windows.Vector(5, 40), false) &&
+            MainWindow.DockChangesLayout(MainWindow.DockAxis.Vertical, new System.Windows.Vector(5, -40), true),
+            "locked direction keeps horizontal swipes level and reserves layout changes for deliberate vertical pulls");
+        var dock = new System.Windows.Rect(-295, 64, 86, 34);
+        var viewport = new System.Windows.Rect(-300, 0, 300, 100);
+        var bounded = MainWindow.LimitDockOffset(dock, viewport, new System.Windows.Vector(-100, 100), fit: true);
+        Check(bounded == new System.Windows.Vector(-5, 2), "companion drag respects left and bottom screen bounds with a negative monitor origin");
         var clock = new ManualTime();
         var timer = new Countdown(clock);
         timer.Start(TimeSpan.FromSeconds(60));

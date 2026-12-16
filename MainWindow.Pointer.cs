@@ -6,13 +6,13 @@ namespace DynamicIsland;
 
 public partial class MainWindow
 {
-    enum Grab { None, Held, Pull, Move }
+    enum Grab { None, Held, Pull, Move, TrackLean }
 
     const double DragThreshold = 5;
     const double DragFollow = 0.9;
     const double MaxPull = 96;
     const double PullWidening = 0.4, PullRounding = 0.3;
-    const double PullToOpen = 42;
+    const double PullToOpen = 42, LeanToSkip = 40, MaxTrackLean = 44, TrackLeanStretch = .6;
     const double SnapToCentre = 14, ScreenEdgeMargin = 8;
     const double FlickSpeed = 550, FlickMinDistance = 12;
     const double MaxThrowSpeed = 1000;
@@ -25,7 +25,7 @@ public partial class MainWindow
     Point _grabStart, _pointerLast;
     double _pointerAt;
     Vector _pointerSpeed;
-    double _pull, _pullDriftX, _pressedAtX, _moveGrabX, _moveGrabOffset;
+    double _pull, _pullDriftX, _trackLeanDrag, _pressedAtX, _moveGrabX, _moveGrabOffset;
 
     void Island_MouseEnter(object sender, MouseEventArgs e)
     {
@@ -39,7 +39,8 @@ public partial class MainWindow
 
     void Island_MouseLeave(object sender, MouseEventArgs e)
     {
-        _hovered = _pressed = false;
+        _hovered = false;
+        if (_grab == Grab.None) _pressed = false;
         StirLyrics();
         UpdateTargets();
         if (_panel != Panel.None)
@@ -112,7 +113,11 @@ public partial class MainWindow
         if (_grab == Grab.Held)
         {
             if (Math.Abs(moved.X) < DragThreshold && Math.Abs(moved.Y) < DragThreshold) return;
-            if (Math.Abs(moved.X) > Math.Abs(moved.Y)) BeginMove();
+            if (Math.Abs(moved.X) > Math.Abs(moved.Y))
+            {
+                if (ShouldLeanMain(Settings.TrackSwipe, IsMediaActive)) _grab = Grab.TrackLean;
+                else BeginMove();
+            }
             else
             {
                 _grab = Grab.Pull;
@@ -124,6 +129,7 @@ public partial class MainWindow
             _pull = Math.Max(moved.Y, 0);
             _pullDriftX = moved.X;
         }
+        else if (_grab == Grab.TrackLean) _trackLeanDrag = moved.X;
         else FollowMove();
         UpdateTargets();
     }
@@ -154,7 +160,7 @@ public partial class MainWindow
         _pressed = false;
 
         Grab grab = _grab;
-        double pulled = _pull;
+        double pulled = _pull, leant = _trackLeanDrag;
         Vector pace = _clock.Elapsed.TotalSeconds - _pointerAt < PointerRestSeconds ? _pointerSpeed / Math.Max(_userScale.Value, MinScale) : default;
         ReleaseGrab();
 
@@ -163,6 +169,9 @@ public partial class MainWindow
         switch (grab)
         {
             case Grab.Move:
+                break;
+            case Grab.TrackLean:
+                if (SkipBySwipe(leant, pace.X)) _trackLean.Velocity = Math.Clamp(pace.X, -220, 220);
                 break;
             case Grab.Pull when DragDirection(pulled, pace.Y, PullToOpen) <= 0:
                 break;
@@ -205,6 +214,20 @@ public partial class MainWindow
         _collapseTimeout.Start(LongCollapseDelay);
     }
 
+    internal static bool ShouldLeanMain(bool setting, bool hasMusic) => setting && hasMusic;
+
+    internal static int TrackDirection(double distance, double pace) => -DragDirection(distance, pace, LeanToSkip);
+
+    bool SkipBySwipe(double distance, double pace)
+    {
+        int way = TrackDirection(distance, pace);
+        if (way == 0 || !IsMediaActive) return false;
+        RememberSkip(way);
+        if (way > 0) _media.Next();
+        else _media.Previous();
+        return true;
+    }
+
     static int DragDirection(double by, double pace, double enough)
     {
         int way = Math.Sign(by);
@@ -224,7 +247,7 @@ public partial class MainWindow
             Settings.Position = (int)Math.Round(target);
         }
         _grab = Grab.None;
-        _pull = _pullDriftX = 0;
+        _pull = _pullDriftX = _trackLeanDrag = 0;
         if (dragged) TuneDragSprings(false);
         Island.ReleaseMouseCapture();
     }

@@ -13,7 +13,7 @@ public partial class MainWindow
 
     BassMascot? _idleBass, _musicBass, _discordBass, _sideMusicBass, _bottomMusicBass;
     bool HasCompanionBass => _musicBass != null && !Settings.GameMode && !IsConcealed &&
-        WantsMusicBubble() && (Settings.DiscordMusicState != DiscordMusicState.Mini || _bubbleDropArmed);
+        WantsMusicBubble() && Settings.DiscordMusicState != DiscordMusicState.Mini;
     double NormalLyricInset => NormalLyricBox.Margin.Left + NormalLyricBox.Margin.Right;
     readonly BassRhythm _compactBassRhythm = new();
     readonly Spring _companionBassGaze = new(0, 250, 28);
@@ -29,12 +29,18 @@ public partial class MainWindow
     bool ShowingMusicBass => _musicBass != null && _view == View.Media && !IsConcealed &&
         !Settings.GameMode && !ShowingActivityRing;
     bool PausedMusicFace => _musicBass != null && !Settings.GameMode && _media.HasTrack && !_media.IsPlaying;
-    bool MusicEarsWithoutFace => Settings.MusicBassEarsOnly && !PausedMusicFace;
+    bool MusicEarsWithoutFace => Settings.MusicBassEarsOnly && _idleBass == null && !PausedMusicFace;
 
-    void MusicBassMode_Click(object sender, RoutedEventArgs e)
+    void MusicBassToggle_Click(object sender, RoutedEventArgs e)
     {
-        var segments = PageElement<Segments>(LookView, "MusicBassSegments");
-        Settings.MusicBassMode = (BassDisplayMode)segments.PickUnderPointer();
+        Settings.Bass = !Settings.Bass;
+        ShowIdleBass(Settings.Bass);
+        RefreshLookPage();
+    }
+
+    void MusicEars_Click(object sender, RoutedEventArgs e)
+    {
+        Settings.MusicEarMode = (BassEarMode)PageElement<Segments>(LookView, "MusicEarSegments").PickUnderPointer();
         ShowIdleBass(Settings.Bass);
         RefreshLookPage();
     }
@@ -45,12 +51,21 @@ public partial class MainWindow
         ShowDiscordBass(Settings.DiscordBass && !Settings.GameMode);
     }
 
-    void DiscordBassMode_Click(object sender, RoutedEventArgs e)
+    void DiscordBassToggle_Click(object sender, RoutedEventArgs e)
     {
-        Settings.DiscordBassMode = (BassDisplayMode)DiscordBassSegments.PickUnderPointer();
-        ShowDiscordBass(Settings.DiscordBass && !Settings.GameMode);
+        Settings.DiscordBass = !Settings.DiscordBass;
+        ShowDiscordBass(Settings.DiscordBass);
         SyncDiscordSwitches(true);
     }
+
+    void DiscordEars_Click(object sender, RoutedEventArgs e)
+    {
+        Settings.DiscordEarMode = (BassEarMode)DiscordEarSegments.PickUnderPointer();
+        ShowDiscordBass(Settings.DiscordBass);
+        SyncDiscordSwitches(true);
+    }
+
+    bool _discordBassFaceEnabled;
 
     void ShowDiscordBass(bool enabled)
     {
@@ -71,7 +86,7 @@ public partial class MainWindow
             _discordBassAvatar = null;
         }
         VoiceBassSlot.Width = BassBadgeWidth;
-        bool face = show && enabled && !Settings.DiscordBassEarsOnly;
+        bool face = _discordBassFaceEnabled = show && enabled;
         VoiceBassSlot.SetVisible(face);
         SyncDiscordBassAvatar();
         SyncDiscordBassPreview();
@@ -173,12 +188,13 @@ public partial class MainWindow
         if (!_views.ContainsKey(View.Look)) return;
         var slot = PageElement<Grid>(LookView, "BassPreviewSlot");
         SyncBassPreviewSlot(slot, _idleBass != null || Settings.MusicBassEarsOnly,
-            Settings.MusicBassEarsOnly, Settings.MusicSmallEars, null);
+            _idleBass == null, Settings.MusicSmallEars, null,
+            Settings.MusicBassEarsOnly ? (Settings.MusicSmallEars ? 4 : 11) : null);
     }
 
     void SyncDiscordBassPreview() => SyncBassPreviewSlot(DiscordBassPreviewSlot,
-        _discordBass != null || Settings.DiscordBassMode != BassDisplayMode.Off,
-        Settings.DiscordBassEarsOnly, Settings.DiscordSmallEars, _discordBass?.Tint ?? CoverPalette.AvatarGradient(null),
+        Settings.DiscordBass || Settings.DiscordBassEarsOnly || _discordBass != null,
+        !_discordBassFaceEnabled, Settings.DiscordSmallEars, _discordBass?.Tint ?? CoverPalette.AvatarGradient(null),
         Settings.DiscordBassEarsOnly ? DiscordEarHeadroom : null);
 
     static void SyncBassPreviewSlot(Grid slot, bool visible, bool earsOnly, bool small, Brush? tint, double? earHeadroom = null)
@@ -285,7 +301,7 @@ public partial class MainWindow
         bass.SetVisible(visible);
         if (!visible) return;
         const double headroom = BassMascot.RimHeadroom;
-        bool pause = PausedMusicFace, earsOnly = MusicEarsWithoutFace, span = earsOnly || pause;
+        bool pause = PausedMusicFace, earsOnly = MusicEarsWithoutFace, span = Settings.MusicBassEarsOnly || pause;
         bass.Width = span ? width : BassBadgeWidth;
         double left = span ? 0 : width - 2 - bass.Width - 8;
         double room = RimRoom(layer, new Point(left, 0), headroom);
@@ -300,7 +316,7 @@ public partial class MainWindow
         double gap = span ? EarGap(room, pause || Settings.MusicSmallEars) : Math.Min(SmallEarHeadroom, room + 2.5);
         bass.Place(new(pose, gap, 1, 0, pointed ? _companionBassGaze.Value : 0,
             pointed ? 0 : Math.Clamp(_bassSleep.Value, 0, 1), blink, smile,
-            Gesture: pointed ? default : gesture, FaceX: pause ? width / 2 - 43 : 0,
+            Gesture: pointed ? default : gesture, FaceX: span && !earsOnly ? width / 2 - 43 : 0,
             EarsOnly: earsOnly, PausedMusic: pause));
         Canvas.SetLeft(bass, left);
         Canvas.SetTop(bass, -exposed);
@@ -343,7 +359,7 @@ public partial class MainWindow
 
         bool voice = HasVoiceBass;
         double now = _clock.Elapsed.TotalSeconds;
-        bool earsOnly = Settings.DiscordBassEarsOnly;
+        bool rimEars = Settings.DiscordBassEarsOnly, earsOnly = !_discordBassFaceEnabled;
         Rect voicePill = _returningToBottomMusic ? _returnVoiceRim : pill;
         bool showCall = voice && !voicePill.IsEmpty && voicePill.Width >= 64;
         _discordBass?.SetVisible(showCall);
@@ -358,14 +374,15 @@ public partial class MainWindow
             double badgeWidth = BassBadgeWidth * call.FaceScale;
             double badgeLeft = voicePill.Right - badgeWidth - 8 - 8 * expanded;
             double exposedCall = Math.Min(voiceRoom, headroom);
-            var voiceRim = earsOnly ? new Rect(voicePill.Left, voicePill.Top, voicePill.Width, 34)
+            var voiceRim = rimEars ? new Rect(voicePill.Left, voicePill.Top, voicePill.Width, 34)
                 : new Rect(badgeLeft, voicePill.Top + headroom - exposedCall, badgeWidth, 34 - headroom);
-            call.Place(new(voiceRim, earsOnly ? Math.Min(voiceRoom, DiscordEarHeadroom) : headroom, 0, 0, _discordBassMotion.Gaze.Value,
+            call.Place(new(voiceRim, rimEars ? Math.Min(voiceRoom, DiscordEarHeadroom) : headroom, 0, 0, _discordBassMotion.Gaze.Value,
                 Math.Clamp(_discordBassMotion.Sleep.Value, 0, 1),
                 BassMotionAllowed ? _discordBassMotion.Blink(now) : 0,
                 BassMotionAllowed ? _discordBassMotion.Smile(now) : 0,
                 Gesture: BassMotionAllowed ? _discordBassMotion.Gesture(now) : default,
-                EarsOnly: earsOnly, PocketEars: !earsOnly));
+                FaceX: rimEars && !earsOnly ? badgeLeft + badgeWidth / 2 - (voicePill.Left + voicePill.Width / 2) : 0,
+                EarsOnly: earsOnly, PocketEars: !rimEars));
 
             return;
         }

@@ -563,7 +563,9 @@ public partial class MainWindow
         DiscordUsePluginSwitch.Set(Settings.DiscordUsePlugin, animate);
         DiscordLinkSwitch.Set(Settings.DiscordLink, animate);
         DiscordVoiceSwitch.Set(Settings.DiscordVoice, animate);
-        DiscordBassSegments.Set((int)Settings.DiscordBassMode, animate);
+        DiscordBassToggle.Set(Settings.DiscordBass, animate);
+        DiscordEarSegments.Set((int)Settings.DiscordEarMode, animate);
+        DiscordMusicLayoutSegments.Set((int)Settings.DiscordMusicState, animate);
         SyncDiscordBassPreview();
         DiscordSpeakingSwitch.Set(Settings.DiscordSpeaking, animate);
         DiscordMovesSwitch.Set(Settings.DiscordMoves, animate);
@@ -608,6 +610,14 @@ public partial class MainWindow
     {
         Settings.DiscordInGames = !Settings.DiscordInGames;
         UpdateSwitches(true);
+    }
+
+    void DiscordMusicLayout_Click(object sender, RoutedEventArgs e)
+    {
+        Settings.DiscordMusicState = (DiscordMusicState)DiscordMusicLayoutSegments.PickUnderPointer();
+        SyncDiscordSwitches(true);
+        UpdateTargets();
+        UpdateLyric(true);
     }
 
     void DiscordMusicBubble_Click(object sender, RoutedEventArgs e)

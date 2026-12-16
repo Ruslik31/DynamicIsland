@@ -518,12 +518,11 @@ static class ViewProbe
                     if (settingsSlot.Children.OfType<System.Windows.Controls.Viewbox>().SingleOrDefault()?.Child is not BassMascot { IsVisible: true } ||
                         musicBass.IsVisible)
                         throw new Exception("Enabled Bass did not show a preview by its setting");
-                    var musicSegments = (Segments)lookPage.FindName("MusicBassSegments");
-                    if (musicSegments.Parent != settingsSlot.Parent || musicSegments.Labels != "Выкл|Кот|Мал.|Бол.")
-                        throw new Exception("Music Bass preview and four-way mode are not on the same row");
-                    if (settingsSlot.TranslatePoint(new(settingsSlot.ActualWidth, 0), (UIElement)settingsSlot.Parent).X >
-                        musicSegments.TranslatePoint(new(0, 0), (UIElement)musicSegments.Parent).X)
-                        throw new Exception("Music Bass preview overlaps the mode choices");
+                    var musicSegments = (Segments)lookPage.FindName("MusicEarSegments");
+                    var musicToggle = (Toggle)lookPage.FindName("MusicBassToggle");
+                    if (musicToggle.Parent != settingsSlot.Parent || musicSegments.Parent == settingsSlot.Parent ||
+                        musicSegments.Labels != "Выкл|Мал.|Бол.")
+                        throw new Exception("Music Bass switch, preview, or separate rim ears selector is missing");
                     if (!DrawsMascot((BassMascot)settingsSlot.Children.OfType<System.Windows.Controls.Viewbox>().Single().Child))
                         throw new Exception("The Bass settings preview is blank");
                     morph.Invoke(window, [voice]);
@@ -609,14 +608,11 @@ static class ViewProbe
                         .SingleOrDefault()?.Child as BassMascot;
                     if (discordPreview == null || !discordPreview.IsVisible || !DrawsMascot(discordPreview) ||
                         !ReferenceEquals(discordPreview.Tint, callBass.Tint) ||
-                        window.DiscordBassPreviewSlot.Parent != window.DiscordBassSegments.Parent ||
-                        window.DiscordBassSegments.Labels != "Выкл|Кот|Мал.|Бол.")
-                        throw new Exception("Discord settings are missing the in-row tinted Bass preview or the mode selector");
-                    if (window.DiscordBassPreviewSlot.TranslatePoint(new(window.DiscordBassPreviewSlot.ActualWidth, 0),
-                        (UIElement)window.DiscordBassPreviewSlot.Parent).X >
-                        window.DiscordBassSegments.TranslatePoint(new(0, 0), (UIElement)window.DiscordBassSegments.Parent).X)
-                        throw new Exception("Discord Bass preview overlaps the mode choices");
-                    Console.WriteLine("PASS both settings combine a four-way mode and tinted preview on one row");
+                        window.DiscordBassPreviewSlot.Parent != window.DiscordBassToggle.Parent ||
+                        window.DiscordEarSegments.Parent == window.DiscordBassPreviewSlot.Parent ||
+                        window.DiscordEarSegments.Labels != "Выкл|Мал.|Бол.")
+                        throw new Exception("Discord settings are missing the separate controls or tinted preview");
+                    Console.WriteLine("PASS both settings separate the cat toggle and ear mode, with an in-row preview");
                     // Exercise both companion formats from a real WPF call layout with local demo input.
                     foreach (var flag in new[] { "_discordEnabled", "_discordVoice", "_discordMusicBubble", "_music" })
                         typeof(Settings).GetField(flag, settingsPrivate)!.SetValue(null, true);
@@ -699,7 +695,7 @@ static class ViewProbe
                     window.UpdateLayout();
                     applyShape.Invoke(window, null);
                     var smallCompanion = (BassMascot.Pose)poseField.GetValue(bottomMusicBass)!;
-                    if (Settings.MusicBassMode != BassDisplayMode.SmallEars || Settings.DiscordSmallEars ||
+                    if (Settings.MusicEarMode != BassEarMode.Small || Settings.DiscordSmallEars ||
                         !smallCompanion.EarsOnly || smallCompanion.Gap != 8.2 || smallCompanion.Pill.Width != musicPose.Pill.Width)
                         throw new Exception("Small companion music ears changed voice settings or didn't retain the full span");
                     CheckEarRegion(window, bottomMusicBass, smallCompanion, smallCompanion.Pill.Width / 2);
@@ -765,7 +761,7 @@ static class ViewProbe
                         morph.Invoke(window, [callView]);
                         await Task.Delay(425);
                         var smallVoice = (BassMascot.Pose)poseField.GetValue(callBass)!;
-                        if (!callBass.IsVisible || Settings.DiscordBassMode != BassDisplayMode.SmallEars ||
+                        if (!callBass.IsVisible || Settings.DiscordEarMode != BassEarMode.Small ||
                             !smallVoice.EarsOnly || smallVoice.Gap is < 6.2 or > 6.3 || window.VoiceBassSlot.IsVisible)
                             throw new Exception($"Small Discord ears have the wrong size or reserve a face slot in {callView}: {smallVoice.Gap}");
                         CheckEarRegion(window, callBass, smallVoice, smallVoice.Pill.Left + smallVoice.Pill.Width / 2);

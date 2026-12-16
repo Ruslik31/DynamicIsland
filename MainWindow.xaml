@@ -558,6 +558,7 @@
             <TransformGroup>
                 <TranslateTransform x:Name="RootMove"/>
                 <TranslateTransform x:Name="RootLean"/>
+                <TranslateTransform x:Name="RootTrackLean"/>
                 <ScaleTransform x:Name="RootSize"/>
             </TransformGroup>
         </Grid.RenderTransform>
@@ -871,14 +872,21 @@
                                                 <local:Toggle x:Name="GlassSwitch" Style="{StaticResource RowSwitch}"/>
                                             </Grid>
                                         </Button>
-                                        <Button Style="{StaticResource RowButton}" Click="MusicBassMode_Click"
-                                                AutomationProperties.HelpText="Кот Бас, только мелкие ушки или только большие ушки на музыкальном острове.">
+                                        <Button Style="{StaticResource RowButton}" Click="MusicBassToggle_Click">
                                             <Grid>
                                                 <local:Icon Style="{StaticResource RowIcon}" Kind="Cat"/>
                                                 <TextBlock Style="{StaticResource RowLabel}" Text="Кот Бас"/>
                                                 <Grid x:Name="BassPreviewSlot" Width="37" Height="22" HorizontalAlignment="Left"
                                                       VerticalAlignment="Center" Margin="99,0,0,0" IsHitTestVisible="False"/>
-                                                <local:Segments x:Name="MusicBassSegments" Style="{StaticResource RowSegments}" CellPadding="4" Labels="Выкл|Кот|Мал.|Бол."/>
+                                                <local:Toggle x:Name="MusicBassToggle" Style="{StaticResource RowSwitch}"/>
+                                            </Grid>
+                                        </Button>
+                                        <Button Style="{StaticResource RowButton}" Click="MusicEars_Click"
+                                                AutomationProperties.HelpText="Ушки по краям музыкального острова. Можно включить вместе с Басом или отдельно.">
+                                            <Grid>
+                                                <local:Icon Style="{StaticResource RowIcon}" Kind="Cat"/>
+                                                <TextBlock Style="{StaticResource RowLabel}" Text="Ушки в музыке"/>
+                                                <local:Segments x:Name="MusicEarSegments" Style="{StaticResource RowSegments}" Labels="Выкл|Мал.|Бол."/>
                                             </Grid>
                                         </Button>
                                         <Border Style="{StaticResource RowDivider}"/>
@@ -1702,7 +1710,7 @@
                     </local:RowList>
                 </Grid>
 
-                <Grid x:Name="DiscordVoicePage" Width="340" Height="376" HorizontalAlignment="Center" VerticalAlignment="Top">
+                <Grid x:Name="DiscordVoicePage" Width="340" Height="456" HorizontalAlignment="Center" VerticalAlignment="Top">
                     <local:RowList Margin="10,8,10,0">
                         <Button Style="{StaticResource BackButton}" Content="ЗВОНОК" Click="DiscordVoiceBack_Click"/>
                         <Button Style="{StaticResource RowButton}" Click="DiscordVoice_Click">
@@ -1713,14 +1721,21 @@
                                 <local:Toggle x:Name="DiscordVoiceSwitch" Style="{StaticResource RowSwitch}"/>
                             </Grid>
                         </Button>
-                        <Button Style="{StaticResource RowButton}" Click="DiscordBassMode_Click"
-                                AutomationProperties.HelpText="Кот Бас, только мелкие ушки или только большие ушки на острове звонка.">
+                        <Button Style="{StaticResource RowButton}" Click="DiscordBassToggle_Click">
                             <Grid>
                                 <local:Icon Style="{StaticResource RowIcon}" Kind="Cat"/>
                                 <TextBlock Style="{StaticResource RowLabel}" Text="Бас в звонке"/>
                                 <Grid x:Name="DiscordBassPreviewSlot" Width="33" Height="22" HorizontalAlignment="Left"
                                       VerticalAlignment="Center" Margin="106,0,0,0" IsHitTestVisible="False"/>
-                                <local:Segments x:Name="DiscordBassSegments" Style="{StaticResource RowSegments}" CellPadding="2" Labels="Выкл|Кот|Мал.|Бол."/>
+                                <local:Toggle x:Name="DiscordBassToggle" Style="{StaticResource RowSwitch}"/>
+                            </Grid>
+                        </Button>
+                        <Button Style="{StaticResource RowButton}" Click="DiscordEars_Click"
+                                AutomationProperties.HelpText="Ушки по краям острова звонка. Можно включить вместе с Басом или отдельно.">
+                            <Grid>
+                                <local:Icon Style="{StaticResource RowIcon}" Kind="Cat"/>
+                                <TextBlock Style="{StaticResource RowLabel}" Text="Ушки в звонке"/>
+                                <local:Segments x:Name="DiscordEarSegments" Style="{StaticResource RowSegments}" Labels="Выкл|Мал.|Бол."/>
                             </Grid>
                         </Button>
                         <Button Style="{StaticResource RowButton}" Click="DiscordSpeaking_Click">
@@ -1749,6 +1764,13 @@
                                 <local:Icon Style="{StaticResource RowIcon}" Kind="Note"/>
                                 <TextBlock Style="{StaticResource RowLabel}" Text="Музыка пузырём"/>
                                 <local:Toggle x:Name="DiscordMusicBubbleSwitch" Style="{StaticResource RowSwitch}"/>
+                            </Grid>
+                        </Button>
+                        <Button Style="{StaticResource RowButton}" Click="DiscordMusicLayout_Click">
+                            <Grid>
+                                <local:Icon Style="{StaticResource RowIcon}" Kind="Note"/>
+                                <TextBlock Style="{StaticResource RowLabel}" Text="Вид острова музыки"/>
+                                <local:Segments x:Name="DiscordMusicLayoutSegments" Style="{StaticResource RowSegments}" CellPadding="4" Labels="Мини|Сбоку|Снизу"/>
                             </Grid>
                         </Button>
                         <Button x:Name="DiscordAfkMarkButton" Style="{StaticResource RowButton}" Click="DiscordAfkMark_Click">
@@ -1816,7 +1838,7 @@
                     </local:RowList>
                 </Grid>
 
-                <Grid x:Name="MenuView" Width="300" Height="432" HorizontalAlignment="Center" VerticalAlignment="Top">
+                <Grid x:Name="MenuView" Width="300" Height="468" HorizontalAlignment="Center" VerticalAlignment="Top">
                     <local:RowList Margin="10,14,10,0">
                         <TextBlock Style="{StaticResource Caption}" Text="DISCORD ISLAND" Margin="12,0,0,6"/>
                         <Button Style="{StaticResource MenuRowButton}" Click="DiscordRow_Click">
@@ -1882,6 +1904,14 @@
                                 <local:Icon Style="{StaticResource RowIcon}" Kind="Mixer"/>
                                 <TextBlock Style="{StaticResource RowLabel}" Text="Микшер звука"/>
                                 <local:Icon Style="{StaticResource RowChevron}"/>
+                            </Grid>
+                        </Button>
+                        <Button Style="{StaticResource MenuRowButton}" Click="MenuTrackSwipe_Click"
+                                AutomationProperties.HelpText="Перетаскивание влево — следующий трек, вправо — предыдущий.">
+                            <Grid>
+                                <local:Icon Style="{StaticResource RowIcon}" Kind="Note"/>
+                                <TextBlock Style="{StaticResource RowLabel}" Text="Смена треков свайпом"/>
+                                <local:Toggle x:Name="MenuTrackSwipeSwitch" Style="{StaticResource RowSwitch}"/>
                             </Grid>
                         </Button>
                         <Button Style="{StaticResource MenuRowButton}" Click="SettingsRow_Click">

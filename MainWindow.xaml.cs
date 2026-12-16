@@ -49,7 +49,7 @@ public partial class MainWindow : Window
         [View.TimerSet] = new(350, 190, 38),
         [View.RecordBig] = new(340, 92, 40),
         [View.RecordSet] = new(320, 92, 40),
-        [View.Menu] = new(300, 432, 34),
+        [View.Menu] = new(300, 468, 34),
         [View.Mixer] = new(380, 140, 34),
         [View.Settings] = new(320, 537, 34),
         [View.Modes] = new(368, 330, 34),
@@ -67,7 +67,7 @@ public partial class MainWindow : Window
         [View.VoiceBig] = new(360, 170, 38),
         [View.Message] = new(340, 72, 31),
         [View.Discord] = new(300, 340, 34),
-        [View.DiscordVoice] = new(340, 376, 34),
+        [View.DiscordVoice] = new(340, 456, 34),
         [View.DiscordMessages] = new(340, 298, 34),
     };
 
@@ -195,7 +195,7 @@ public partial class MainWindow : Window
         _spotSprings = [_coverLeft, _coverTop, _coverSize, _barsRight, _barsCenterY, _barsWidth, _barsHeight, _barsOpen];
         _springs =
         [
-            _width, _height, _radius, _scale, _offsetY, _userScale, _topGap, _bubbleSplit, _bubbleScale, _bubbleGrow, _islandShift, _islandShiftY, _bubbleDrag, _bubbleDragY, _musicBubbleWidth, _bubbleMusic, _bubbleRecord, _bubbleTimer, _bubbleShelf, _bubbleUpdate, _shelfBubbleWidth, _normalTransition, _bottomMusicScale, _bottomMusicWidth,
+            _width, _height, _radius, _scale, _offsetY, _userScale, _topGap, _trackLean, _bubbleSplit, _bubbleScale, _bubbleGrow, _islandShift, _islandShiftY, _bubbleDrag, _bubbleDragY, _musicBubbleWidth, _bubbleMusic, _bubbleRecord, _bubbleTimer, _bubbleShelf, _bubbleUpdate, _shelfBubbleWidth, _normalTransition, _bottomMusicScale, _bottomMusicWidth,
             _bassShown, _bassMusic, _bassClock, _bassGaze, _bassSleep, _discordBassMotion.Sleep, _discordBassMotion.Gaze, _companionBassGaze, _pullHandleAlpha, _pullHandleWidth, _pullHandleHeight, _pullHandleOffsetY, _pullHandleDriftX, _edgeShown, _edgePull,
             _shelfScroll, _lookScroll, _updateNotesScroll, _volumeOvershoot, _moveX, _coverScale, _coverSnapX, _coverSnapY, _lyricSnapX, _lyricSnapY, .. _spotSprings,
         ];

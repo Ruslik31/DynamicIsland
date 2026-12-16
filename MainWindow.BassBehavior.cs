@@ -168,7 +168,7 @@ public partial class MainWindow
         if (music && _musicBass is { } beat)
         {
             beat.Opacity = shown * Math.Clamp((54 - pill.Height) / 20, 0, 1);
-            bool pause = PausedMusicFace, earsOnly = MusicEarsWithoutFace, span = earsOnly || pause;
+            bool pause = PausedMusicFace, earsOnly = MusicEarsWithoutFace, span = Settings.MusicBassEarsOnly || pause;
             beat.Width = span ? HostWidth : BassBadgeWidth;
             beat.Height = span ? HostHeight : 34 + BassMascot.RimHeadroom;
             if (span)
@@ -180,7 +180,7 @@ public partial class MainWindow
                 : new Rect(0, BassMascot.RimHeadroom, beat.Width, 34);
             double gap = span ? EarGap(room, pause || Settings.MusicSmallEars) : Math.Min(SmallEarHeadroom, room + 2.5);
             beat.Place(new(musicRim, gap, 1, 0, _bassGaze.Value, sleep, blink, smile,
-                Gesture: gesture, FaceX: pause ? pill.Width / 2 - 43 : 0,
+                Gesture: gesture, FaceX: span && !earsOnly ? pill.Width / 2 - 43 : 0,
                 EarsOnly: earsOnly, PausedMusic: pause));
         }
     }

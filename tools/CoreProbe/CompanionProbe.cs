@@ -69,6 +69,28 @@ static class CompanionProbe
             if (state == DiscordMusicState.Compact && (!window.BubbleEq.IsVisible || window.BubbleEq.Opacity < .9) ||
                 state == DiscordMusicState.Normal && !window.NormalEq.IsVisible)
                 throw new Exception($"The {state} companion lost its equalizer in ears-only mode");
+            bool lower = state == DiscordMusicState.Normal;
+            app.GetField("_dockDragBottom", hidden)!.SetValue(window, lower);
+            var slideX = (Spring)app.GetField("_bubbleDrag", hidden)!.GetValue(window)!;
+            var slideY = (Spring)app.GetField("_bubbleDragY", hidden)!.GetValue(window)!;
+            Rect Bounds() => card.TransformToAncestor(window).TransformBounds(new Rect(card.RenderSize));
+            var parked = Bounds();
+            foreach (double x in new[] { -1200d, 1200d })
+            {
+                slideX.Snap(x);
+                Call("ApplyShape");
+                var sliding = Bounds();
+                if (Math.Abs(sliding.Top - parked.Top) > 1 || sliding.Left < -1 || sliding.Right > window.ActualWidth + 1)
+                    throw new Exception($"Horizontal dock left its rail or window: {state}, parked={parked}, moving={sliding}");
+            }
+            slideX.Snap(0);
+            slideY.Snap(1200);
+            Call("ApplyShape");
+            var draggedDown = Bounds();
+            if (Math.Abs(draggedDown.Left - parked.Left) > 1 || draggedDown.Bottom > window.ActualHeight + 1)
+                throw new Exception($"Vertical dock left its rail or window: {state}, parked={parked}, moving={draggedDown}");
+            slideY.Snap(0);
+            Call("ApplyShape");
             Point point = card.TranslatePoint(new Point(card.ActualWidth * .72, 17), window);
             var isBottom = state == DiscordMusicState.Normal;
             var hover = (Spring)app.GetField(isBottom ? "_bottomMusicScale" : "_bubbleScale", hidden)!.GetValue(window)!;
@@ -197,6 +219,46 @@ static class CompanionProbe
             look.FindName("CompactBackdropStrip") != null || window.CompactGlow is not Aura)
             throw new Exception("The old compact wave switch or its renderer was not restored");
         Console.WriteLine("PASS the original compact wave switch and Aura renderer are restored");
+
+        Set("_discordEnabled", true);
+        Set("_discordMusicState", (int)DiscordMusicState.Normal);
+        Set("_bass", true);
+        Set("_discordBass", true);
+        Set("_musicBassEarsOnly", true);
+        Set("_discordBassEarsOnly", true);
+        Set("_musicSmallEars", false);
+        Set("_discordSmallEars", true);
+        Call("ShowDiscordBass", true);
+        Call("ShowIdleBass", true);
+        Call("UpdateView");
+        await Task.Delay(750);
+        var combinedDiscord = (BassMascot.Pose)poseField.GetValue(voiceCat)!;
+        var combinedMusic = (BassMascot.Pose)poseField.GetValue(lowerMusicEars)!;
+        if (combinedDiscord.EarsOnly || combinedDiscord.FaceX <= 18 || !window.VoiceBassSlot.IsVisible ||
+            combinedMusic.EarsOnly || combinedMusic.Pill.Width < 180 || combinedMusic.FaceX <= 30)
+            throw new Exception($"Combined cat and outer ears failed: Discord={combinedDiscord}, music={combinedMusic}");
+        Set("_discordBassEarsOnly", false);
+        Set("_musicBassEarsOnly", false);
+        Call("ShowDiscordBass", true);
+        Call("ShowIdleBass", true);
+        Call("ApplyShape");
+        if (((BassMascot.Pose)poseField.GetValue(voiceCat)!).FaceX != 0 ||
+            ((BassMascot.Pose)poseField.GetValue(lowerMusicEars)!).Pill.Width > 80)
+            throw new Exception("Turning off extra ears did not leave the original cat with its own ears");
+        Set("_bass", false);
+        Set("_discordBass", false);
+        Call("ShowDiscordBass", false);
+        Call("ShowIdleBass", false);
+        if (app.GetField("_musicBass", hidden)!.GetValue(window) != null ||
+            app.GetField("_discordBass", hidden)!.GetValue(window) != null)
+            throw new Exception("Both toggles off retained a mascot");
+        Console.WriteLine("PASS real WPF rendering: combined rim ears plus cat, cat alone, ears alone and both off");
+
+        var skip = app.GetField("_skipDirection", hidden)!;
+        if (!(bool)Call("SkipBySwipe", -55d, 0d)! || (int)skip.GetValue(window)! != 1 ||
+            !(bool)Call("SkipBySwipe", 55d, 0d)! || (int)skip.GetValue(window)! != -1)
+            throw new Exception("Horizontal swipe did not dispatch next and previous respectively");
+        Console.WriteLine("PASS left issues next track and right issues previous track");
 
     }
 }

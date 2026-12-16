@@ -114,8 +114,15 @@ public partial class MainWindow
         CheckFullscreen();
     }
 
+    void MenuTrackSwipe_Click(object sender, RoutedEventArgs e)
+    {
+        Settings.TrackSwipe = !Settings.TrackSwipe;
+        MenuTrackSwipeSwitch.Set(Settings.TrackSwipe, animate: true);
+    }
+
     void UpdateSwitches(bool animate)
     {
+        MenuTrackSwipeSwitch.Set(Settings.TrackSwipe, animate);
         if (_views.ContainsKey(View.Settings)) SyncSettingsSwitches(animate);
         if (_views.ContainsKey(View.Lyrics)) SyncLyricsSwitches(animate);
         if (_views.ContainsKey(View.Look))
@@ -446,7 +453,8 @@ public partial class MainWindow
         SeekGlowSwitch.Set(Settings.SeekGlow, LookView.IsVisible);
         CompactProgressSegments.Set((int)Settings.CompactProgress, LookView.IsVisible);
         GlassSwitch.Set(Settings.Glass, LookView.IsVisible);
-        PageElement<Segments>(LookView, "MusicBassSegments").Set((int)Settings.MusicBassMode, LookView.IsVisible);
+        PageElement<Toggle>(LookView, "MusicBassToggle").Set(Settings.Bass, LookView.IsVisible);
+        PageElement<Segments>(LookView, "MusicEarSegments").Set((int)Settings.MusicEarMode, LookView.IsVisible);
         SyncBassPreview();
         CompactMusicAnimationSwitch.Set(Settings.CompactMusicAnimation, LookView.IsVisible);
         CollapseDelaySegments.Set(Settings.CollapseDelayChoice, LookView.IsVisible);

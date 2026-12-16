@@ -24,9 +24,7 @@ public partial class MainWindow
     bool _ringing, _urgent;
     bool _pauseIconShown = true;
     int _setupMinutes = 25, _shownSeconds = -1;
-    const double MaxBubbleDragBack = 24, BubbleDragExtra = 8, BubbleDropShare = 0.6;
-    bool _bubbleHovered, _bubblePressed, _bubbleDragging, _bubbleDropArmed, _bubbleDropToNormal, _bubbleDropToCompact;
-    double _bubbleDownX, _bubbleDownY;
+    bool _bubbleHovered, _bubblePressed;
     Panel _bubbleDownPanel;
 
     void ApplyTimerTint()
@@ -260,7 +258,7 @@ public partial class MainWindow
     {
         _bubbleHovered = false;
         TrackCompanionBassPointer(false, null);
-        if (!_bubbleDragging) _bubblePressed = false;
+        if (!Bubble.IsMouseCaptured) _bubblePressed = false;
         UpdateTargets();
     }
 
@@ -268,12 +266,12 @@ public partial class MainWindow
     {
         e.Handled = true;
         _bubblePressed = true;
-        _bubbleDragging = false;
-        _bubbleDropToNormal = _bubbleDropToCompact = _bubbleDropArmed = false;
-        _bubbleDownX = CursorX;
-        _bubbleDownY = CursorY;
         _bubbleDownPanel = BubblePanelAt(e.GetPosition(Bubble).X);
-        if (_bubbleDownPanel == Panel.Player) Bubble.CaptureMouse();
+        if (_bubbleDownPanel == Panel.Player)
+        {
+            _bubblePressed = Bubble.CaptureMouse();
+            if (_bubblePressed) BeginDockDrag(bottom: false);
+        }
         UpdateTargets();
     }
 
@@ -281,67 +279,7 @@ public partial class MainWindow
     void Bubble_MouseMove(object sender, MouseEventArgs e)
     {
         TrackCompanionBassPointer(false, e.GetPosition(Bubble).X);
-        if (!_bubblePressed || _bubbleDownPanel != Panel.Player || !Bubble.IsMouseCaptured) return;
-
-        double size = Math.Max(_userScale.Value, MinScale);
-        double movedX = (CursorX - _bubbleDownX) / size;
-        double movedY = (CursorY - _bubbleDownY) / size;
-        if (!_bubbleDragging && Math.Abs(movedX) < DragThreshold && Math.Abs(movedY) < DragThreshold) return;
-
-        _bubbleDragging = true;
-        bool isNormal = Settings.DiscordMusicState == DiscordMusicState.Normal;
-
-        if (isNormal)
-        {
-            // Нормальный остров музыки находится под дискордом. При перетаскивании вверх он подтягивается к дискорду и сжимается в компактный
-            double reach = BubbleGap + Bubble.Height / 2 + BubbleDragExtra;
-            double pull = RubberBand(Math.Max(-movedY, 0), reach);
-            _bubbleDragY.Target = -pull + Math.Min(Math.Max(movedY, 0), MaxBubbleDragBack);
-            _bubbleDrag.Target = RubberBand(movedX, 40);
-
-            bool armed = pull >= reach * BubbleDropShare || movedY < -15;
-            if (armed != _bubbleDropToCompact)
-            {
-                _bubbleDropToCompact = armed;
-                UpdateTargets();
-            }
-        }
-        else
-        {
-            // Пузырь сбоку (мини или компактный).
-            // При перетаскивании вниз он вытягивается в нормальный остров под дискордом
-            double reachY = 50;
-            double pullY = RubberBand(Math.Max(movedY, 0), reachY);
-            _bubbleDragY.Target = pullY;
-
-            bool armedToNormal = pullY >= reachY * BubbleDropShare || movedY > 20;
-            if (armedToNormal != _bubbleDropToNormal)
-            {
-                _bubbleDropToNormal = armedToNormal;
-                UpdateTargets();
-            }
-
-            if (!_bubbleDropToNormal)
-            {
-                // При перетаскивании влево на остров переключается между кружком и пилюлей
-                double reachX = BubbleGap + Bubble.Width / 2 + BubbleDragExtra;
-                double pullX = RubberBand(Math.Max(-movedX, 0), reachX);
-                _bubbleDrag.Target = -pullX + Math.Min(Math.Max(movedX, 0), MaxBubbleDragBack);
-
-                bool armed = pullX >= reachX * BubbleDropShare;
-                if (armed != _bubbleDropArmed)
-                {
-                    _bubbleDropArmed = armed;
-                    UpdateTargets();
-                }
-            }
-            else
-            {
-                _bubbleDrag.Target = 0;
-                _bubbleDropArmed = false;
-            }
-        }
-        StartShapeLoop();
+        if (_bubblePressed && _bubbleDownPanel == Panel.Player && Bubble.IsMouseCaptured) MoveDockDrag();
     }
 
     void Bubble_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
@@ -349,34 +287,10 @@ public partial class MainWindow
         if (!_bubblePressed) return;
         e.Handled = true;
 
-        bool isNormal = Settings.DiscordMusicState == DiscordMusicState.Normal;
-        bool dragged = _bubbleDragging;
-        bool dropNormal = _bubbleDropToNormal, dropCompact = _bubbleDropToCompact, dropArmed = _bubbleDropArmed;
-        _bubblePressed = _bubbleDragging = _bubbleDropArmed = _bubbleDropToNormal = _bubbleDropToCompact = false;
-        Bubble.ReleaseMouseCapture();
-
-        if (dragged)
-        {
-            _bubbleDrag.Target = 0;
-            _bubbleDragY.Target = 0;
-            _bubbleDrag.Tune(260, 22);
-            _bubbleDragY.Tune(260, 22);
-            if (isNormal)
-            {
-                if (dropCompact) Settings.DiscordMusicState = DiscordMusicState.Compact;
-            }
-            else
-            {
-                if (dropNormal)
-                {
-                    Settings.DiscordMusicState = DiscordMusicState.Normal;
-                    UpdateLyric(true);
-                }
-                else if (dropArmed) Settings.DiscordMusicState = Settings.DiscordMusicState == DiscordMusicState.Mini ? DiscordMusicState.Compact : DiscordMusicState.Mini;
-            }
-            UpdateTargets();
-            return;
-        }
+        _bubblePressed = false;
+        bool dragged = _bubbleDownPanel == Panel.Player && EndDockDrag(bottom: false);
+        if (Bubble.IsMouseCaptured) Bubble.ReleaseMouseCapture();
+        if (dragged) return;
 
         Panel clickedPanel = BubblePanelAt(e.GetPosition(Bubble).X);
         if (clickedPanel == Panel.Update)
@@ -398,10 +312,9 @@ public partial class MainWindow
 
     void Bubble_LostMouseCapture(object sender, MouseEventArgs e)
     {
-        if (!_bubbleDragging) return;
-        _bubbleDragging = _bubblePressed = _bubbleDropArmed = _bubbleDropToNormal = _bubbleDropToCompact = false;
-        _bubbleDrag.Target = 0;
-        _bubbleDragY.Target = 0;
+        if (!_bubblePressed || _bubbleDownPanel != Panel.Player || !ReferenceEquals(e.OriginalSource, Bubble)) return;
+        _bubblePressed = false;
+        CancelDockDrag();
         UpdateTargets();
     }
 
@@ -416,70 +329,32 @@ public partial class MainWindow
     {
         _bottomMusicHovered = false;
         TrackCompanionBassPointer(true, null);
-        if (!_bottomMusicDragging) _bottomMusicPressed = false;
+        if (!BottomMusic.IsMouseCaptured) _bottomMusicPressed = false;
         UpdateTargets();
     }
 
     void BottomMusic_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
         e.Handled = true;
-        _bottomMusicPressed = true;
-        _bottomMusicDragging = false;
-        _bottomMusicDropToCompact = false;
-        _bottomMusicDownX = CursorX;
-        _bottomMusicDownY = CursorY;
-        BottomMusic.CaptureMouse();
+        _bottomMusicPressed = BottomMusic.CaptureMouse();
+        if (_bottomMusicPressed) BeginDockDrag(bottom: true);
         UpdateTargets();
     }
 
     void BottomMusic_MouseMove(object sender, MouseEventArgs e)
     {
         TrackCompanionBassPointer(true, e.GetPosition(BottomMusic).X);
-        if (!_bottomMusicPressed || !BottomMusic.IsMouseCaptured) return;
-
-        double size = Math.Max(_userScale.Value, MinScale);
-        double movedX = (CursorX - _bottomMusicDownX) / size;
-        double movedY = (CursorY - _bottomMusicDownY) / size;
-        if (!_bottomMusicDragging && Math.Abs(movedX) < DragThreshold && Math.Abs(movedY) < DragThreshold) return;
-
-        _bottomMusicDragging = true;
-        // Перетаскивание вверх к дискорду
-        double reach = BubbleGap + BottomMusic.Height / 2 + BubbleDragExtra;
-        double pull = RubberBand(Math.Max(-movedY, 0), reach);
-        _bubbleDragY.Target = -pull + Math.Min(Math.Max(movedY, 0), MaxBubbleDragBack);
-        _bubbleDrag.Target = RubberBand(movedX, 40);
-
-        bool armed = pull >= reach * BubbleDropShare || movedY < -15;
-        if (armed != _bottomMusicDropToCompact)
-        {
-            _bottomMusicDropToCompact = armed;
-            UpdateTargets();
-        }
-        StartShapeLoop();
+        if (_bottomMusicPressed && BottomMusic.IsMouseCaptured) MoveDockDrag();
     }
 
     void BottomMusic_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
     {
         if (!_bottomMusicPressed) return;
         e.Handled = true;
-
-        bool dragged = _bottomMusicDragging;
-        bool dropCompact = _bottomMusicDropToCompact;
-        _bottomMusicPressed = _bottomMusicDragging = _bottomMusicDropToCompact = false;
+        _bottomMusicPressed = false;
+        bool dragged = EndDockDrag(bottom: true);
         BottomMusic.ReleaseMouseCapture();
-
-        if (dragged)
-        {
-            _bubbleDrag.Target = 0;
-            _bubbleDragY.Target = 0;
-            _bubbleDrag.Tune(260, 22);
-            _bubbleDragY.Tune(260, 22);
-            if (dropCompact) Settings.DiscordMusicState = DiscordMusicState.Compact;
-            UpdateTargets();
-            return;
-        }
-
-        OpenCompanionPlayer(bottom: true);
+        if (!dragged) OpenCompanionPlayer(bottom: true);
     }
 
     void OpenCompanionPlayer(bool bottom)
@@ -510,10 +385,9 @@ public partial class MainWindow
 
     void BottomMusic_LostMouseCapture(object sender, MouseEventArgs e)
     {
-        if (!_bottomMusicDragging) return;
-        _bottomMusicDragging = _bottomMusicPressed = _bottomMusicDropToCompact = false;
-        _bubbleDrag.Target = 0;
-        _bubbleDragY.Target = 0;
+        if (!_bottomMusicPressed || !ReferenceEquals(e.OriginalSource, BottomMusic)) return;
+        _bottomMusicPressed = false;
+        CancelDockDrag();
         UpdateTargets();
     }
 }

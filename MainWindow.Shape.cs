@@ -31,7 +31,7 @@ public partial class MainWindow
     static readonly TimeSpan GlassTime = TimeSpan.FromMilliseconds(300);
 
     readonly Spring _width = new(34), _height = new(34), _radius = new(17);
-    readonly Spring _scale = new(1, 320, 20), _offsetY = new(0, 260, 26), _moveX = new(Settings.Position, 300, 30);
+    readonly Spring _scale = new(1, 320, 20), _offsetY = new(0, 260, 26), _moveX = new(Settings.Position, 300, 30), _trackLean = new(0, 230, 15);
     readonly Spring _userScale = new(Settings.Scale / 100.0, 240, 26), _topGap = new(Settings.Gap, 240, 26);
     readonly Spring _bubbleSplit = new(0), _bubbleScale = new(1, 320, 20);
     readonly Spring _lyricSnapX = new(0, 200, 28), _lyricSnapY = new(0, 200, 28);
@@ -63,8 +63,7 @@ public partial class MainWindow
     readonly List<Native.EarRegion> _voiceEarPieces = new(2), _previousVoiceEarPieces = new(2);
     Native.EarRegion[] _earRegion = [];
     readonly Spring _bubbleGrow = new(0, 300, 24), _islandShift = new(0, 300, 24), _normalTransition = new(Settings.DiscordMusicState == DiscordMusicState.Normal ? 1 : 0, 240, 24), _bottomMusicScale = new(1, 320, 20), _bottomMusicWidth = new(CompactMediaWidth, 280, 28);
-    bool _bottomMusicHovered, _bottomMusicPressed, _bottomMusicDragging, _bottomMusicDropToCompact;
-    double _bottomMusicDownX, _bottomMusicDownY;
+    bool _bottomMusicHovered, _bottomMusicPressed;
     Rect _bottomMusicRect = Rect.Empty;
     bool _pullHandleActive, _pullHandleWasReady, _pullHandleOpened;
 
@@ -73,8 +72,10 @@ public partial class MainWindow
         PillShape shape = ShapeOf(_view);
         bool compact = shape.Height < CompactMaxHeight;
         double pull = RubberBand(_pull, MaxPull);
-        bool dragging = _grab is Grab.Pull or Grab.Move;
-        _width.Target = shape.Width + pull * PullWidening;
+        bool dragging = _grab is Grab.Pull or Grab.Move or Grab.TrackLean;
+        double lean = Math.Sign(_trackLeanDrag) * RubberBand(Math.Abs(_trackLeanDrag), MaxTrackLean);
+        _trackLean.Target = lean;
+        _width.Target = shape.Width + pull * PullWidening + Math.Abs(lean) * TrackLeanStretch;
         _height.Target = shape.Height + pull;
         _radius.Target = shape.Radius + pull * PullRounding;
         if (_returningToBottomMusic)
@@ -214,10 +215,10 @@ public partial class MainWindow
         bool bubbleHasMusic = music && !isNormal;
         bool split = compact && (bubbleHasMusic || record || timer || shelf || update);
 
-        double targetMusicWidth = Settings.DiscordMusicMini ^ _bubbleDropArmed ? MusicMiniWidth :
+        double targetMusicWidth = Settings.DiscordMusicMini ? MusicMiniWidth :
             PausedMusicFace && bubbleHasMusic ? CompactMediaWidth :
             HasCompanionBass && !MusicEarsWithoutFace ? SideMusicBassWidth : MusicBubbleWidth;
-        if (_bubbleDropToNormal) targetMusicWidth = 210;
+
 
         _musicBubbleWidth.Target = targetMusicWidth;
         _bubbleSplit.Target = split ? 1 : 0;
@@ -260,6 +261,7 @@ public partial class MainWindow
         foreach (Spring spring in _spotSprings) spring.Tune(stiffness, damping);
         _radius.Tune(tight ? 900 : 300, tight ? 60 : 30);
         _moveX.Tune(tight ? 900 : 300, tight ? 60 : 30);
+        _trackLean.Tune(tight ? 900 : 230, tight ? 60 : 15);
         _bubbleDragY.Tune(tight ? 900 : 300, tight ? 60 : 30);
     }
 
@@ -371,6 +373,9 @@ public partial class MainWindow
             topGap = Math.Max(topGap, DiscordEarHeadroom * scale + EarScreenInset / size);
         RootMove.Y = _offsetY.Value + topGap;
         PlaceWindow(w);
+        RootTrackLean.X = 0;
+        if (Math.Abs(_trackLean.Value) > .01)
+            RootTrackLean.X = KeepDockOnDisplay(pill, new Vector(_trackLean.Value, 0)).X;
         SharpenLyricCache(dpi);
 
         PlaceCoverAndBars(pill);
@@ -701,10 +706,16 @@ public partial class MainWindow
         // Верхний пузырь ВСЕГДА позиционируется сбоку от основного острова
         double tuck = Math.Max(r - Bubble.Height / 2, 0) * BubbleTuckFactor * (1 - Math.Clamp(split, 0, 1)) * scale;
         double anchorWidth = ReturningToSideMusic ? ShapeOf(View.Voice).Width : pill.Width;
-        BubbleMove.X = _growing ? _growBubbleX : (anchorWidth * scale - wide) / 2 + (BubbleGap + wide) * split - tuck + (Settings.DiscordMusicState == DiscordMusicState.Normal ? 0 : _bubbleDrag.Value);
-        BubbleMove.Y = Settings.DiscordMusicState == DiscordMusicState.Normal ? 0 : _bubbleDragY.Value;
-        double past = ((BubbleGap + wide) * split - wide - tuck + (Settings.DiscordMusicState == DiscordMusicState.Normal ? 0 : _bubbleDrag.Value)) / scale;
-        Rect shape = apart ? new Rect((HostWidth + anchorWidth) / 2 + past, (Settings.DiscordMusicState == DiscordMusicState.Normal ? 0 : _bubbleDragY.Value) / scale, wide * bubble / scale, Bubble.Height * bubble / scale) : Rect.Empty;
+        double bubbleLeft = _growing ? _growBubbleX : (anchorWidth * scale - wide) / 2 + (BubbleGap + wide) * split - tuck;
+        Vector sideSlide = apart && !_growing
+            ? KeepDockOnDisplay(new Rect((HostWidth - wide) / 2 + bubbleLeft, 0, wide * bubble, Bubble.Height * bubble),
+                _dockDragBottom ? default : new Vector(_bubbleDrag.Value, _bubbleDragY.Value), fit: true)
+            : default;
+        BubbleMove.X = bubbleLeft + sideSlide.X;
+        BubbleMove.Y = sideSlide.Y;
+        double past = ((BubbleGap + wide) * split - wide - tuck + sideSlide.X) / scale;
+        Rect shape = apart ? new Rect((HostWidth + anchorWidth) / 2 + past, sideSlide.Y / scale,
+            wide * bubble / scale, Bubble.Height * bubble / scale) : Rect.Empty;
 
         if (_growing && _bottomMusicRect.IsEmpty) shape = SwallowedPill(pill, scale);
         else _bubbleRect = shape;
@@ -734,8 +745,16 @@ public partial class MainWindow
             }
 
             double sideOffset = (pill.Width * scale + normWidth) / 2 + BubbleGap * split - tuck;
-            double curX = sideOffset * (1 - normProg) + (_growing ? _growBubbleX : _bubbleDrag.Value);
-            double targetBottomY = (pill.Bottom + BubbleGap) * normProg + _bubbleDragY.Value;
+            double curX = sideOffset * (1 - normProg) + (_growing ? _growBubbleX : 0);
+            double targetBottomY = (pill.Bottom + BubbleGap) * normProg;
+            if (!morphingBottom && !_growing)
+            {
+                var lowerSlide = KeepDockOnDisplay(new Rect((HostWidth - normWidth) / 2 + curX, targetBottomY,
+                    normWidth * bottomScale, 34 * bottomScale),
+                    _dockDragBottom ? new Vector(_bubbleDrag.Value, _bubbleDragY.Value) : default, fit: true);
+                curX += lowerSlide.X;
+                targetBottomY += lowerSlide.Y;
+            }
 
             BottomMusicMove.X = morphingBottom
                 ? (1 - scale) * normWidth / 2 + _islandShift.Value : curX;
