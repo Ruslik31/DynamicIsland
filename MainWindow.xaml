@@ -922,6 +922,98 @@
                             </Border>
                         </Grid>
                     </DataTemplate>
+                    <DataTemplate x:Key="LazyShelf">
+                        <Grid x:Name="ShelfView" Width="380" Height="136" HorizontalAlignment="Center" VerticalAlignment="Top">
+                            <Grid Height="22" Margin="22,12,16,0" VerticalAlignment="Top">
+                                <TextBlock Style="{StaticResource Caption}" Text="ПОЛКА" VerticalAlignment="Center"/>
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                    <Button Style="{StaticResource ChipButton}" Width="22" Height="22" Margin="0,0,6,0" Click="ShelfAdd_Click">
+                                        <local:Icon Kind="Plus" Width="12" Height="12" Fill="{StaticResource Dim}"/>
+                                    </Button>
+                                    <Button x:Name="ShelfClear" Style="{StaticResource ChipButton}" Height="22" Margin="0" FontSize="11"
+                                            Click="ShelfClear_Click">
+                                        <TextBlock Text="Очистить" Margin="10,0" Foreground="{StaticResource Dim}"/>
+                                    </Button>
+                                </StackPanel>
+                            </Grid>
+                            <Rectangle x:Name="ShelfZone" Margin="14,40,14,12" RadiusX="16" RadiusY="16"
+                                       Stroke="White" StrokeThickness="1.5" StrokeDashArray="3 2.5" Fill="#0AFFFFFF" Opacity="0"
+                                       IsHitTestVisible="False"/>
+                            <Button x:Name="ShelfHint" Style="{StaticResource PlainButton}" Margin="14,40,14,12" Click="ShelfAdd_Click"
+                                    MouseEnter="ShelfHint_MouseHover" MouseLeave="ShelfHint_MouseHover">
+                                <StackPanel>
+                                    <local:Icon Kind="Tray" Width="22" Height="22" Fill="{StaticResource Dim}"/>
+                                    <TextBlock x:Name="ShelfHintText" Text="Перетащите сюда файлы" FontSize="12" Foreground="{StaticResource Dim}"
+                                               Margin="0,6,0,0" HorizontalAlignment="Center"/>
+                                    <TextBlock x:Name="ShelfHintMore" Text="или нажмите, чтобы выбрать" FontSize="11" Foreground="{StaticResource Faint}"
+                                               Margin="0,1,0,0" HorizontalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+                            <Border x:Name="ShelfStrip" Margin="18,36,18,10" ClipToBounds="True">
+                                <Border.OpacityMask>
+                                    <LinearGradientBrush MappingMode="Absolute" StartPoint="0,0" EndPoint="344,0">
+                                        <GradientStop x:Name="ShelfEdgeLeft" Color="Black" Offset="0"/>
+                                        <GradientStop Color="Black" Offset="0.05"/>
+                                        <GradientStop Color="Black" Offset="0.95"/>
+                                        <GradientStop x:Name="ShelfEdgeRight" Color="Black" Offset="1"/>
+                                    </LinearGradientBrush>
+                                </Border.OpacityMask>
+                                <Canvas>
+                                    <StackPanel x:Name="ShelfTiles" Orientation="Horizontal" Margin="0,8,0,0">
+                                        <StackPanel.RenderTransform>
+                                            <TranslateTransform x:Name="ShelfMove"/>
+                                        </StackPanel.RenderTransform>
+                                    </StackPanel>
+                                </Canvas>
+                            </Border>
+                        </Grid>
+                    </DataTemplate>
+                    <DataTemplate x:Key="LazyWeather">
+                        <Grid x:Name="WeatherView" Width="340" Height="190" HorizontalAlignment="Center" VerticalAlignment="Top">
+                            <StackPanel x:Name="WeatherBody" Margin="10,8,10,0" VerticalAlignment="Top">
+                                <local:RowList>
+                                    <Button Style="{StaticResource BackButton}" Content="ПОГОДА" Click="SettingsBack_Click"/>
+                                </local:RowList>
+                                <Grid x:Name="WeatherNow" Margin="12,0,12,0">
+                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
+                                        <local:Icon x:Name="WeatherIcon" Kind="Sun" Width="38" Height="38" VerticalAlignment="Center"/>
+                                        <local:Digits x:Name="WeatherDegrees" FontSize="42" FontWeight="SemiBold"
+                                                      FontFamily="{StaticResource Display}" Margin="12,0,0,0" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                    <StackPanel HorizontalAlignment="Right" VerticalAlignment="Center">
+                                        <TextBlock x:Name="WeatherSky" FontSize="13.5" FontWeight="SemiBold" HorizontalAlignment="Right"/>
+                                        <TextBlock x:Name="WeatherFeels" FontSize="12" Foreground="{StaticResource Dim}" Margin="0,2,0,0"
+                                                   HorizontalAlignment="Right"/>
+                                        <TextBlock x:Name="WeatherWind" FontSize="12" Foreground="{StaticResource Dim}" Margin="0,1,0,0"
+                                                   HorizontalAlignment="Right"/>
+                                    </StackPanel>
+                                </Grid>
+                                <UniformGrid x:Name="WeatherHours" Rows="1" Margin="4,12,4,0"/>
+                                <local:TempSparkline x:Name="WeatherSpark" Height="22" Margin="4,4,4,0"/>
+                                <StackPanel x:Name="WeatherNote" Margin="12,2,12,0">
+                                    <TextBlock x:Name="WeatherNoteTitle" FontSize="21" FontWeight="SemiBold"
+                                               FontFamily="{StaticResource Display}"/>
+                                    <TextBlock x:Name="WeatherNoteText" FontSize="12" Foreground="{StaticResource Dim}" Margin="0,4,0,0"
+                                               TextWrapping="Wrap"/>
+                                    <Button x:Name="WeatherAction" Style="{StaticResource ChipButton}" Height="36" Margin="-8,14,-8,0"
+                                            FontSize="13.5" FontWeight="SemiBold" Click="WeatherAction_Click"/>
+                                </StackPanel>
+                                <local:RowList Margin="0,10,0,0">
+                                    <Button Style="{StaticResource RowButton}" Click="PlaceRow_Click">
+                                        <Grid>
+                                            <local:Icon Style="{StaticResource RowIcon}" Kind="Pin"/>
+                                            <TextBlock Style="{StaticResource RowLabel}" Text="Место"/>
+                                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                                <TextBlock x:Name="PlaceText" Foreground="{StaticResource Dim}" MaxWidth="180"
+                                                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                                <local:Icon Style="{StaticResource RowChevron}" Margin="8,1,0,0"/>
+                                            </StackPanel>
+                                        </Grid>
+                                    </Button>
+                                </local:RowList>
+                            </StackPanel>
+                        </Grid>
+                    </DataTemplate>
                 </Grid.Resources>
                 <local:Aura x:Name="CompactGlow" Height="34" VerticalAlignment="Top" HorizontalAlignment="Center" IsHitTestVisible="False" Visibility="Collapsed"/>
 
@@ -1650,95 +1742,7 @@
 
 
 
-                <Grid x:Name="ShelfView" Width="380" Height="136" HorizontalAlignment="Center" VerticalAlignment="Top">
-                    <Grid Height="22" Margin="22,12,16,0" VerticalAlignment="Top">
-                        <TextBlock Style="{StaticResource Caption}" Text="ПОЛКА" VerticalAlignment="Center"/>
-                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                            <Button Style="{StaticResource ChipButton}" Width="22" Height="22" Margin="0,0,6,0" Click="ShelfAdd_Click">
-                                <local:Icon Kind="Plus" Width="12" Height="12" Fill="{StaticResource Dim}"/>
-                            </Button>
-                            <Button x:Name="ShelfClear" Style="{StaticResource ChipButton}" Height="22" Margin="0" FontSize="11"
-                                    Click="ShelfClear_Click">
-                                <TextBlock Text="Очистить" Margin="10,0" Foreground="{StaticResource Dim}"/>
-                            </Button>
-                        </StackPanel>
-                    </Grid>
-                    <Rectangle x:Name="ShelfZone" Margin="14,40,14,12" RadiusX="16" RadiusY="16"
-                               Stroke="White" StrokeThickness="1.5" StrokeDashArray="3 2.5" Fill="#0AFFFFFF" Opacity="0"
-                               IsHitTestVisible="False"/>
-                    <Button x:Name="ShelfHint" Style="{StaticResource PlainButton}" Margin="14,40,14,12" Click="ShelfAdd_Click"
-                            MouseEnter="ShelfHint_MouseHover" MouseLeave="ShelfHint_MouseHover">
-                        <StackPanel>
-                            <local:Icon Kind="Tray" Width="22" Height="22" Fill="{StaticResource Dim}"/>
-                            <TextBlock x:Name="ShelfHintText" Text="Перетащите сюда файлы" FontSize="12" Foreground="{StaticResource Dim}"
-                                       Margin="0,6,0,0" HorizontalAlignment="Center"/>
-                            <TextBlock x:Name="ShelfHintMore" Text="или нажмите, чтобы выбрать" FontSize="11" Foreground="{StaticResource Faint}"
-                                       Margin="0,1,0,0" HorizontalAlignment="Center"/>
-                        </StackPanel>
-                    </Button>
-                    <Border x:Name="ShelfStrip" Margin="18,36,18,10" ClipToBounds="True">
-                        <Border.OpacityMask>
-                            <LinearGradientBrush MappingMode="Absolute" StartPoint="0,0" EndPoint="344,0">
-                                <GradientStop x:Name="ShelfEdgeLeft" Color="Black" Offset="0"/>
-                                <GradientStop Color="Black" Offset="0.05"/>
-                                <GradientStop Color="Black" Offset="0.95"/>
-                                <GradientStop x:Name="ShelfEdgeRight" Color="Black" Offset="1"/>
-                            </LinearGradientBrush>
-                        </Border.OpacityMask>
-                        <Canvas>
-                            <StackPanel x:Name="ShelfTiles" Orientation="Horizontal" Margin="0,8,0,0">
-                                <StackPanel.RenderTransform>
-                                    <TranslateTransform x:Name="ShelfMove"/>
-                                </StackPanel.RenderTransform>
-                            </StackPanel>
-                        </Canvas>
-                    </Border>
-                </Grid>
 
-                <Grid x:Name="WeatherView" Width="340" Height="190" HorizontalAlignment="Center" VerticalAlignment="Top">
-                    <StackPanel x:Name="WeatherBody" Margin="10,8,10,0" VerticalAlignment="Top">
-                        <local:RowList>
-                            <Button Style="{StaticResource BackButton}" Content="ПОГОДА" Click="SettingsBack_Click"/>
-                        </local:RowList>
-                        <Grid x:Name="WeatherNow" Margin="12,0,12,0">
-                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
-                                <local:Icon x:Name="WeatherIcon" Kind="Sun" Width="38" Height="38" VerticalAlignment="Center"/>
-                                <local:Digits x:Name="WeatherDegrees" FontSize="42" FontWeight="SemiBold"
-                                              FontFamily="{StaticResource Display}" Margin="12,0,0,0" VerticalAlignment="Center"/>
-                            </StackPanel>
-                            <StackPanel HorizontalAlignment="Right" VerticalAlignment="Center">
-                                <TextBlock x:Name="WeatherSky" FontSize="13.5" FontWeight="SemiBold" HorizontalAlignment="Right"/>
-                                <TextBlock x:Name="WeatherFeels" FontSize="12" Foreground="{StaticResource Dim}" Margin="0,2,0,0"
-                                           HorizontalAlignment="Right"/>
-                                <TextBlock x:Name="WeatherWind" FontSize="12" Foreground="{StaticResource Dim}" Margin="0,1,0,0"
-                                           HorizontalAlignment="Right"/>
-                            </StackPanel>
-                        </Grid>
-                        <UniformGrid x:Name="WeatherHours" Rows="1" Margin="4,12,4,0"/>
-                        <local:TempSparkline x:Name="WeatherSpark" Height="22" Margin="4,4,4,0"/>
-                        <StackPanel x:Name="WeatherNote" Margin="12,2,12,0">
-                            <TextBlock x:Name="WeatherNoteTitle" FontSize="21" FontWeight="SemiBold"
-                                       FontFamily="{StaticResource Display}"/>
-                            <TextBlock x:Name="WeatherNoteText" FontSize="12" Foreground="{StaticResource Dim}" Margin="0,4,0,0"
-                                       TextWrapping="Wrap"/>
-                            <Button x:Name="WeatherAction" Style="{StaticResource ChipButton}" Height="36" Margin="-8,14,-8,0"
-                                    FontSize="13.5" FontWeight="SemiBold" Click="WeatherAction_Click"/>
-                        </StackPanel>
-                        <local:RowList Margin="0,10,0,0">
-                            <Button Style="{StaticResource RowButton}" Click="PlaceRow_Click">
-                                <Grid>
-                                    <local:Icon Style="{StaticResource RowIcon}" Kind="Pin"/>
-                                    <TextBlock Style="{StaticResource RowLabel}" Text="Место"/>
-                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                                        <TextBlock x:Name="PlaceText" Foreground="{StaticResource Dim}" MaxWidth="180"
-                                                   TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
-                                        <local:Icon Style="{StaticResource RowChevron}" Margin="8,1,0,0"/>
-                                    </StackPanel>
-                                </Grid>
-                            </Button>
-                        </local:RowList>
-                    </StackPanel>
-                </Grid>
 
                 <Grid x:Name="PlaceView" Width="320" Height="200" HorizontalAlignment="Center" VerticalAlignment="Top">
                     <StackPanel x:Name="PlaceBody" Margin="10,8,10,0" VerticalAlignment="Top">

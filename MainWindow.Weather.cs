@@ -45,16 +45,24 @@ public partial class MainWindow
     {
         WeatherService.Report? now = _weather.Now;
         InfoWeatherRow.SetVisible(now != null);
+        MenuWeather.Text = now != null ? DescribeDegrees(now.Degrees) : "";
+        if (now != null)
+        {
+            InfoWeatherIcon.Kind = MenuWeatherIcon.Kind = GlyphOf(now.Sky, now.Night);
+            InfoWeatherIcon.Fill = Shades.Frozen(new SolidColorBrush(WeatherColor(now.Sky, now.Night)));
+            InfoWeather.Text = MenuWeather.Text;
+        }
+        WeatherGlow.SetVisible(now != null);
+        SyncRim();
+        if (!_views.ContainsKey(View.Weather)) return;
+
         WeatherNow.SetVisible(now != null);
         WeatherHours.SetVisible(now != null);
         WeatherSpark.SetVisible(now != null && now.Hours.Length >= 2);
-        WeatherGlow.SetVisible(now != null);
         WeatherNote.SetVisible(now == null);
-        MenuWeather.Text = now != null ? DescribeDegrees(now.Degrees) : "";
         PlaceText.Text = Settings.Place?.Name ?? "Автоматически";
         if (now != null) ShowWeather(now);
         else ShowWeatherNote();
-        SyncRim();
         FitWeatherPage();
     }
 
@@ -72,8 +80,8 @@ public partial class MainWindow
         Glyph glyph = GlyphOf(now.Sky, now.Night);
         Color tint = WeatherColor(now.Sky, now.Night);
         Brush tintBrush = Shades.Frozen(new SolidColorBrush(tint));
-        InfoWeatherIcon.Kind = MenuWeatherIcon.Kind = WeatherIcon.Kind = glyph;
-        WeatherIcon.Fill = InfoWeatherIcon.Fill = tintBrush;
+        WeatherIcon.Kind = glyph;
+        WeatherIcon.Fill = tintBrush;
 
         var glow = new RadialGradientBrush(tint.WithAlpha(0.24), tint.WithAlpha(0))
         {
@@ -85,7 +93,7 @@ public partial class MainWindow
         glow.Freeze();
         WeatherGlow.Background = glow;
 
-        InfoWeather.Text = WeatherDegrees.Text = DescribeDegrees(now.Degrees);
+        WeatherDegrees.Text = InfoWeather.Text;
         WeatherSky.Text = now.Sky switch
         {
             Sky.Clear => "Ясно",

@@ -114,7 +114,7 @@ static class ViewProbe
                 {
                     var viewType = voice.GetType();
                     object Key(string name) => Enum.Parse(viewType, name);
-                    string[] pages = ["Settings", "Look", "Lyrics", "Update"];
+                    string[] pages = ["Settings", "Look", "Lyrics", "Update", "Shelf", "Weather"];
                     if (pages.Any(name => views.Contains(Key(name))))
                         throw new Exception("Settings pages were allocated at startup");
                     if (views.Contains(Key("Activities")) || type.GetField("_activityReader", Hidden)!.GetValue(window) != null)
@@ -133,17 +133,20 @@ static class ViewProbe
                     typeof(Updater).GetProperty(nameof(Updater.Notes))!.SetValue(updater, new[] { "Offline test note" });
                     refreshUpdate.Invoke(window, null);
                     type.GetMethod("SyncAccent", Hidden)!.Invoke(window, [false]);
+                    type.GetMethod("SyncShelf", Hidden)!.Invoke(window, null);
+                    type.GetMethod("SyncWeather", Hidden)!.Invoke(window, null);
                     if (pages.Any(name => views.Contains(Key(name))))
                         throw new Exception("Background refresh allocated an unopened page");
-                    Console.WriteLine("PASS compact startup and background events leave four settings pages uncreated");
+                    Console.WriteLine("PASS compact startup and background events leave six optional pages uncreated");
 
                     var expected = new Dictionary<string, string>()
                     {
                         ["Settings"] = "MusicSwitch", ["Look"] = "SizeSlider",
-                        ["Lyrics"] = "SourceChips", ["Update"] = "UpdateVersion"
+                        ["Lyrics"] = "SourceChips", ["Update"] = "UpdateVersion",
+                        ["Shelf"] = "ShelfTiles", ["Weather"] = "WeatherHours"
                     };
                     var opened = new Dictionary<string, FrameworkElement>();
-                    foreach (var name in new[] { "Settings", "Lyrics", "Settings", "Update", "Settings", "Look", "Settings", "Look" })
+                    foreach (var name in new[] { "Settings", "Lyrics", "Settings", "Update", "Settings", "Look", "Shelf", "Weather", "Shelf", "Look" })
                     {
                         var key = Key(name);
                         morph.Invoke(window, [key]);
@@ -156,7 +159,7 @@ static class ViewProbe
                         foreach (var unopened in pages.Except(opened.Keys))
                             if (views.Contains(Key(unopened))) throw new Exception(name + " also created " + unopened);
                     }
-                    Console.WriteLine("PASS all settings pages open, resolve names and reuse their view on return");
+                    Console.WriteLine("PASS all optional pages open, resolve names and reuse their view on return");
                     if (opened["Look"].FindName("SizeSlider") is not Scrubber size || size.Value != Settings.Scale)
                         throw new Exception("Appearance did not load persisted scale");
                     var sources = (System.Windows.Controls.Primitives.UniformGrid)opened["Lyrics"].FindName("SourceChips");

@@ -48,6 +48,13 @@ public partial class MainWindow
                 activities.Changed += SyncActivityReader;
                 activities.Refresh([]);
                 break;
+            case View.Shelf:
+                RefreshShelfTiles();
+                break;
+            case View.Weather:
+                PrepareWeatherHours();
+                SyncWeather();
+                break;
             case View.Update:
                 var snapshot = CurrentUpdateSnapshot();
                 SyncUpdatePage(snapshot);
@@ -123,5 +130,34 @@ public partial class MainWindow
     UniformGrid HoverStrip => PageElement<UniformGrid>(LookView, nameof(HoverStrip));
     TextBlock AccentText => PageElement<TextBlock>(LookView, nameof(AccentText));
     UniformGrid AccentStrip => PageElement<UniformGrid>(LookView, nameof(AccentStrip));
+
+
+    Grid ShelfView => (Grid)_views[View.Shelf];
+    Button ShelfClear => PageElement<Button>(ShelfView, nameof(ShelfClear));
+    System.Windows.Shapes.Rectangle ShelfZone => PageElement<System.Windows.Shapes.Rectangle>(ShelfView, nameof(ShelfZone));
+    Button ShelfHint => PageElement<Button>(ShelfView, nameof(ShelfHint));
+    TextBlock ShelfHintText => PageElement<TextBlock>(ShelfView, nameof(ShelfHintText));
+    TextBlock ShelfHintMore => PageElement<TextBlock>(ShelfView, nameof(ShelfHintMore));
+    Border ShelfStrip => PageElement<Border>(ShelfView, nameof(ShelfStrip));
+    GradientStop ShelfEdgeLeft => PageElement<GradientStop>(ShelfView, nameof(ShelfEdgeLeft));
+    GradientStop ShelfEdgeRight => PageElement<GradientStop>(ShelfView, nameof(ShelfEdgeRight));
+    StackPanel ShelfTiles => PageElement<StackPanel>(ShelfView, nameof(ShelfTiles));
+    TranslateTransform ShelfMove => PageElement<TranslateTransform>(ShelfView, nameof(ShelfMove));
+
+    Grid WeatherView => (Grid)_views[View.Weather];
+    StackPanel WeatherBody => PageElement<StackPanel>(WeatherView, nameof(WeatherBody));
+    Grid WeatherNow => PageElement<Grid>(WeatherView, nameof(WeatherNow));
+    Icon WeatherIcon => PageElement<Icon>(WeatherView, nameof(WeatherIcon));
+    Digits WeatherDegrees => PageElement<Digits>(WeatherView, nameof(WeatherDegrees));
+    TextBlock WeatherSky => PageElement<TextBlock>(WeatherView, nameof(WeatherSky));
+    TextBlock WeatherFeels => PageElement<TextBlock>(WeatherView, nameof(WeatherFeels));
+    TextBlock WeatherWind => PageElement<TextBlock>(WeatherView, nameof(WeatherWind));
+    UniformGrid WeatherHours => PageElement<UniformGrid>(WeatherView, nameof(WeatherHours));
+    TempSparkline WeatherSpark => PageElement<TempSparkline>(WeatherView, nameof(WeatherSpark));
+    StackPanel WeatherNote => PageElement<StackPanel>(WeatherView, nameof(WeatherNote));
+    TextBlock WeatherNoteTitle => PageElement<TextBlock>(WeatherView, nameof(WeatherNoteTitle));
+    TextBlock WeatherNoteText => PageElement<TextBlock>(WeatherView, nameof(WeatherNoteText));
+    Button WeatherAction => PageElement<Button>(WeatherView, nameof(WeatherAction));
+    TextBlock PlaceText => PageElement<TextBlock>(WeatherView, nameof(PlaceText));
 
 }

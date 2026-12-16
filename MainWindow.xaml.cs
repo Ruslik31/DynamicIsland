@@ -169,8 +169,6 @@ public partial class MainWindow : Window
             [View.RecordBig] = RecordBigView,
             [View.RecordSet] = RecordSetView,
             [View.Menu] = MenuView,
-            [View.Shelf] = ShelfView,
-            [View.Weather] = WeatherView,
             [View.Place] = PlaceView,
             [View.Qr] = QrView,
             [View.Loading] = LoadingView,
@@ -241,7 +239,6 @@ public partial class MainWindow : Window
         _weather.Changed += SyncWeather;
 
         PrepareViews();
-        PrepareWeatherHours();
         ApplyTimerTint();
         ApplyRecordTint();
         ApplyShelfTint();
@@ -709,7 +706,7 @@ public partial class MainWindow : Window
         View.RecordSet => PillShapes[view] with { Width = RecordSetView.Width },
         View.Update when _views.TryGetValue(view, out var update) => PillShapes[view] with { Height = update.Height },
         View.Activities when _views.TryGetValue(view, out var activities) => PillShapes[view] with { Height = activities.Height },
-        View.Weather => PillShapes[view] with { Height = WeatherView.Height },
+        View.Weather when _views.TryGetValue(view, out var weather) => PillShapes[view] with { Height = weather.Height },
         View.Place => PillShapes[view] with { Height = PlaceView.Height },
         View.Look when _views.TryGetValue(view, out var look) => PillShapes[view] with { Height = look.Height },
         View.Discord => PillShapes[view] with { Height = DiscordPage.Height },

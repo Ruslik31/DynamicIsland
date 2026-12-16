@@ -33,6 +33,17 @@ public partial class MainWindow
 
     void SyncShelf()
     {
+        int count = _shelf.Items.Count;
+        BubbleShelfText.RollDown = MenuShelf.RollDown = count < _shownShelfCount;
+        _shownShelfCount = count;
+        if (count > 0) BubbleShelfText.Text = count.ToString();
+        MenuShelf.Text = count > 0 ? count.ToString() : "";
+        if (_views.ContainsKey(View.Shelf)) RefreshShelfTiles();
+        UpdateTargets();
+    }
+
+    void RefreshShelfTiles()
+    {
         foreach ((Shelf.Item item, ShelfTile tile) in _tiles.ToList())
         {
             if (_shelf.Items.Contains(item)) continue;
@@ -44,15 +55,9 @@ public partial class MainWindow
             if (!_tiles.ContainsKey(item)) AddTile(item);
         }
 
-        int count = _shelf.Items.Count;
-        BubbleShelfText.RollDown = MenuShelf.RollDown = count < _shownShelfCount;
-        _shownShelfCount = count;
-        if (count > 0) BubbleShelfText.Text = count.ToString();
-        MenuShelf.Text = count > 0 ? count.ToString() : "";
-        ShelfClear.SetVisible(count > 0);
+        ShelfClear.SetVisible(_shelf.Items.Count > 0);
         SyncShelfHint();
         ScrollShelf(0);
-        UpdateTargets();
     }
 
     void AddTile(Shelf.Item item)
@@ -95,6 +100,7 @@ public partial class MainWindow
 
     void SyncShelfHint()
     {
+        if (!_views.ContainsKey(View.Shelf)) return;
         bool empty = _shelf.Items.Count == 0;
         ShelfHintText.Text = _dragOver ? "Отпустите, чтобы положить" : "Перетащите сюда файлы";
         ShelfHintMore.Opacity = _dragOver ? 0 : 1;
@@ -142,6 +148,7 @@ public partial class MainWindow
 
     void ApplyShelfScroll()
     {
+        if (!_views.TryGetValue(View.Shelf, out var page) || !page.IsVisible) return;
         double scrolled = _shelfScroll.Value;
         ShelfMove.X = -scrolled;
         ShelfEdgeLeft.Color = EdgeFade(scrolled);
@@ -231,8 +238,8 @@ public partial class MainWindow
         _panelBeforeDrag = _panel;
         _shelfTint.BeginAnimation(SolidColorBrush.ColorProperty, new ColorAnimation(_green.Color, Ms(200)));
         SelectPanel(Panel.Shelf);
-        SyncShelfHint();
         UpdateView();
+        SyncShelfHint();
     }
 
     void Root_DragLeave(object sender, DragEventArgs e)
