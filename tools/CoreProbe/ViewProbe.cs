@@ -656,6 +656,40 @@ static class ViewProbe
                     morph.Invoke(window, [media]);
                     await Task.Delay(550);
                     var fullMusic = (BassMascot)dancing.GetValue(window)!;
+                    double soloGap = topGap.Target;
+                    foreach (double configuredGap in new[] { 0d, 8d, 24d })
+                    {
+                        topGap.Snap(configuredGap);
+                        applyShape.Invoke(window, null);
+                        var soloPose = (BassMascot.Pose)poseField.GetValue(fullMusic)!;
+                        var soloInk = MascotInk(fullMusic);
+                        var soloScreenInk = fullMusic.TransformToAncestor(window).TransformBounds(soloInk);
+                        var rim = window.Island.TransformToAncestor(window).Transform(soloPose.Pill.TopLeft);
+                        if (soloPose.Gap < musicPose.Gap - .1 || soloPose.Gap < 19.5 ||
+                            soloInk.IsEmpty || soloPose.Pill.Top - soloInk.Top < 9 ||
+                            soloScreenInk.Top < 0 || rim.Y < configuredGap - .1)
+                            throw new Exception($"Solo music ears are smaller than companion ears or clipped at gap {configuredGap}: room={soloPose.Gap:F1}, companion={musicPose.Gap:F1}, ink={soloInk}");
+                        if (configuredGap == 8)
+                        {
+                            var savedTint = fullMusic.Tint;
+                            try
+                            {
+                                fullMusic.Tint = Brushes.LimeGreen;
+                                window.UpdateLayout();
+                                Rect inkInIsland = fullMusic.TransformToAncestor(window.Island).TransformBounds(soloInk);
+                                if (!RendersTintedEarsAboveRim(window, inkInIsland, soloPose.Pill, RimTint.Green))
+                                    throw new Exception("Both wide solo music ears must actually render above the rim");
+                            }
+                            finally { fullMusic.Tint = savedTint; }
+                        }
+                        var region = ((int L, int T, int R, int B, int Rad)[])type.GetField("_region", Hidden)!.GetValue(window)!;
+                        if (!region.Any(r => r.T <= soloScreenInk.Top * dpi && r.B > rim.Y * dpi - 2 &&
+                            r.L <= soloScreenInk.Left * dpi && r.R >= soloScreenInk.Right * dpi))
+                            throw new Exception("Solo music ears extend outside the native window region");
+                    }
+                    Console.WriteLine("PASS solo ears match the lower companion headroom; both render above the rim at the default gap");
+                    topGap.Snap(soloGap);
+                    applyShape.Invoke(window, null);
                     var fullMusicPose = (BassMascot.Pose)poseField.GetValue(fullMusic)!;
                     if (!fullMusic.IsVisible || !fullMusicPose.EarsOnly || fullMusicPose.Pill.Width < 190 ||
                         MascotInk(fullMusic).Bottom > fullMusicPose.Pill.Top + 2 || window.LyricBox.Margin.Right != 41)

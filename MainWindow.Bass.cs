@@ -295,12 +295,15 @@ public partial class MainWindow
             : exposed > 0 ? new Rect(left + 8, -exposed, bass.Width - 16, exposed) : Rect.Empty;
     }
 
+    const double FullEarHeadroom = 20;
+    const double EarScreenInset = .5;
+
     double RimRoom(FrameworkElement layer, Point rim, double sample)
     {
         var toWindow = layer.TransformToAncestor(this);
         double rimY = toWindow.Transform(rim).Y;
         double unit = (toWindow.Transform(rim + new Vector(0, sample)).Y - rimY) / sample;
-        return Math.Clamp((rimY - .5) / Math.Max(unit, MinScale), 0, 20);
+        return Math.Clamp((rimY - EarScreenInset) / Math.Max(unit, MinScale), 0, FullEarHeadroom);
     }
 
     static Rect EarOverhang(Rect pill, double room)

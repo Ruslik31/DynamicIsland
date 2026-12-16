@@ -342,7 +342,15 @@ public partial class MainWindow
 
         IslandScale.ScaleX = IslandScale.ScaleY = scale;
         RootSize.ScaleX = RootSize.ScaleY = size;
-        RootMove.Y = _offsetY.Value + _topGap.Value / size;
+        double topGap = _topGap.Value / size;
+        if (Settings.MusicBassEarsOnly && ShowingMusicBass)
+        {
+            // The lower companion has this space naturally. The solo pill is next to the screen edge.
+            double earVisibility = Math.Clamp((54 - h) / 20, 0, 1);
+            double earGap = FullEarHeadroom * scale + EarScreenInset / size;
+            topGap += Math.Max(0, earGap - topGap) * earVisibility;
+        }
+        RootMove.Y = _offsetY.Value + topGap;
         PlaceWindow(w);
         SharpenLyricCache(dpi);
 
