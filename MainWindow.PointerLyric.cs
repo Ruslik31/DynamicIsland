@@ -30,7 +30,7 @@ public partial class MainWindow
 
     void UpdatePointerLyric()
     {
-        if (!Settings.PointerLyric || !Settings.Lyrics || !Settings.Music)
+        if (!Settings.PointerLyric || !Settings.Lyrics || !Settings.Music || Settings.GameMode || IsConcealed)
         {
             if (_pointerLyric != null) ReleasePointerLyric();
             return;

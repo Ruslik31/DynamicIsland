@@ -13,7 +13,7 @@ public partial class MainWindow
 
     void SyncActivityReader()
     {
-        if (App.Preview || _view != View.Activities || !Settings.Activities)
+        if (App.Preview || _view != View.Activities || !Settings.Activities || Settings.GameMode)
         {
             StopActivityReader();
             if (_views.TryGetValue(View.Activities, out var idle)) ((ActivitiesView)idle).Refresh([]);

@@ -25,6 +25,7 @@ public partial class ActivitiesView : UserControl
         Hint.SetVisible(tasks.Length == 0);
         AutomationProperties.SetName(this, "Текущие операции");
         Hint.Text = !Settings.Activities ? "Показывает окна файловых операций и незавершённые файлы в папке «Загрузки». Проверка локальная и работает только на этой панели."
+            : Settings.GameMode ? "Отслеживание приостановлено в игровом режиме."
             : "Пока нет операций. Прогресс проверяется только пока открыта эта панель.";
     }
 

@@ -4,6 +4,8 @@ namespace DynamicIsland;
 
 public partial class MainWindow
 {
+    static MainWindow() => BassMascot.AllowMotion = () => !Settings.GameMode && !Settings.Economy;
+
     BassMascot? _idleBass;
 
     void Bass_Click(object sender, RoutedEventArgs e)

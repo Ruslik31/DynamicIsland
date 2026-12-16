@@ -628,7 +628,7 @@
                                 </Button>
                                 <Button Style="{StaticResource RowButton}" Click="Modes_Click">
                                     <Grid>
-                                        <local:Icon Style="{StaticResource RowIcon}" Kind="Look"/>
+                                        <local:Icon Style="{StaticResource RowIcon}" Kind="Monitor"/>
                                         <TextBlock Style="{StaticResource RowLabel}" Text="Экран и режимы"/>
                                         <local:Icon Style="{StaticResource RowChevron}"/>
                                     </Grid>
@@ -1837,7 +1837,7 @@
                         </Button>
                         <Button Style="{StaticResource RowButton}" Click="Mixer_Click">
                             <Grid>
-                                <local:Icon Style="{StaticResource RowIcon}" Kind="Loud"/>
+                                <local:Icon Style="{StaticResource RowIcon}" Kind="Mixer"/>
                                 <TextBlock Style="{StaticResource RowLabel}" Text="Микшер звука"/>
                                 <local:Icon Style="{StaticResource RowChevron}"/>
                             </Grid>
