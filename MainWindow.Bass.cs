@@ -6,7 +6,7 @@ namespace DynamicIsland;
 
 public partial class MainWindow
 {
-    const double MusicBassScale = 0.70;
+    const double BassBadgeWidth = 70, IdleWidthWithBass = 148;
     static MainWindow() => BassMascot.AllowMotion = () => !Settings.GameMode && !Settings.Economy;
 
     BassMascot? _idleBass, _musicBass;
@@ -23,7 +23,39 @@ public partial class MainWindow
         RefreshLookPage();
     }
 
-    void SyncBass() => ShowIdleBass(Settings.Bass);
+    void SyncBass()
+    {
+        ShowIdleBass(Settings.Bass);
+        ShowDiscordBass(Settings.DiscordBass && !Settings.GameMode);
+    }
+
+    void DiscordBass_Click(object sender, RoutedEventArgs e)
+    {
+        Settings.DiscordBass = !Settings.DiscordBass;
+        ShowDiscordBass(Settings.DiscordBass && !Settings.GameMode);
+        SyncDiscordSwitches(true);
+    }
+
+    void ShowDiscordBass(bool enabled)
+    {
+        SetDiscordBassSlot(VoiceBassSlot, enabled);
+        SetDiscordBassSlot(VoiceBigBassSlot, enabled);
+        VoiceChannelName.MaxWidth = enabled ? 220 : 290;
+        VoiceGuildName.MaxWidth = enabled ? 156 : 200;
+        if (_view is View.Voice or View.VoiceBig)
+        {
+            _morphing = true;
+            UpdateTargets();
+        }
+    }
+
+    static void SetDiscordBassSlot(Grid slot, bool enabled)
+    {
+        if (enabled && slot.Children.Count == 0)
+            slot.Children.Add(new BassMascot { Width = BassBadgeWidth, Height = 34, IsHitTestVisible = false });
+        else if (!enabled) slot.Children.Clear();
+        slot.SetVisible(enabled);
+    }
 
     void ShowIdleBass(bool enabled)
     {
@@ -33,9 +65,8 @@ public partial class MainWindow
             IdleView.Children.Add(_idleBass);
             _musicBass = new BassMascot
             {
-                Width = 65, Height = 34, CompactMusic = true, Meter = Eq,
-                IsHitTestVisible = false, Visibility = Visibility.Collapsed,
-                RenderTransform = new ScaleTransform(MusicBassScale, MusicBassScale)
+                Width = BassBadgeWidth, Height = 34, CompactMusic = true, Meter = Eq,
+                IsHitTestVisible = false, Visibility = Visibility.Collapsed
             };
             Shared.Children.Add(_musicBass);
         }
@@ -48,7 +79,15 @@ public partial class MainWindow
         }
         bool showIdle = _idleBass != null && !Settings.GameMode;
         _idleBass?.SetVisible(showIdle);
-        IdleClock.Margin = showIdle ? new Thickness(0, 0, 50, 0) : new Thickness(0);
+        IdleView.Width = showIdle ? IdleWidthWithBass : PillShapes[View.Idle].Width;
+        IdleClock.Margin = showIdle ? new Thickness(0, 0, 67, 0) : new Thickness(0);
+        var lyricMargin = new Thickness(36, 0, showIdle ? 81 : 41, 0);
+        if (LyricBox.Margin != lyricMargin)
+        {
+            LyricBox.Margin = lyricMargin;
+            if (_view == View.Media) UpdateLyric(true);
+        }
+        if (_view == View.Idle) UpdateTargets();
         SyncBassPreview();
         SyncEq();
         StartShapeLoop();
@@ -66,7 +105,7 @@ public partial class MainWindow
         if (slot.Children.Count == 0)
             slot.Children.Add(new Viewbox
             {
-                Child = new BassMascot { Width = 65, Height = 34, AnimateExpressions = false, IsHitTestVisible = false },
+                Child = new BassMascot { Width = BassBadgeWidth, Height = 34, AnimateExpressions = false, IsHitTestVisible = false },
                 Stretch = Stretch.Uniform, IsHitTestVisible = false
             });
     }
@@ -99,10 +138,10 @@ public partial class MainWindow
         }
     }
 
-    void PlaceMusicBass(double eqWidth)
+    void PlaceMusicBass(Rect pill)
     {
         if (_musicBass == null) return;
-        Canvas.SetLeft(_musicBass, EqMove.X + (eqWidth - _musicBass.Width * MusicBassScale) / 2);
-        Canvas.SetTop(_musicBass, _barsCenterY.Value - _musicBass.Height * MusicBassScale / 2);
+        Canvas.SetLeft(_musicBass, pill.Right - _musicBass.Width - 8);
+        Canvas.SetTop(_musicBass, _barsCenterY.Value - _musicBass.Height / 2);
     }
 }

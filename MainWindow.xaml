@@ -10,7 +10,7 @@
 
     <Window.Resources>
         <DataTemplate x:Key="IdleBassMascot">
-            <local:BassMascot Width="65" Height="34" HorizontalAlignment="Right" IsHitTestVisible="False"/>
+            <local:BassMascot Width="70" Height="34" Margin="0,0,8,0" HorizontalAlignment="Right" IsHitTestVisible="False"/>
         </DataTemplate>
         <SolidColorBrush x:Key="Dim" Color="#99FFFFFF"/>
         <SolidColorBrush x:Key="Orange" Color="#FF9F0A"/>
@@ -1569,10 +1569,15 @@
                 </Grid>
 
                 <Grid x:Name="VoiceView" Width="64" Height="34" HorizontalAlignment="Center" VerticalAlignment="Top">
-                    <StackPanel x:Name="VoiceAvatars" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <StackPanel x:Name="VoiceAvatars" Orientation="Horizontal" VerticalAlignment="Center"/>
+                        <Grid x:Name="VoiceBassSlot" Margin="5,0,0,0" Visibility="Collapsed" IsHitTestVisible="False"/>
+                    </StackPanel>
                 </Grid>
 
                 <Grid x:Name="VoiceBigView" Width="360" Height="170" HorizontalAlignment="Center" VerticalAlignment="Top">
+                    <Grid x:Name="VoiceBigBassSlot" HorizontalAlignment="Right" VerticalAlignment="Top"
+                          Margin="0,13,16,0" Visibility="Collapsed" IsHitTestVisible="False"/>
                     <StackPanel Margin="22,17,22,0" VerticalAlignment="Top">
                         <StackPanel Orientation="Horizontal">
                             <local:Icon Kind="Loud" Width="16" Height="16" Fill="{StaticResource Green}" VerticalAlignment="Center"/>
@@ -1691,7 +1696,7 @@
                     </local:RowList>
                 </Grid>
 
-                <Grid x:Name="DiscordVoicePage" Width="340" Height="338" HorizontalAlignment="Center" VerticalAlignment="Top">
+                <Grid x:Name="DiscordVoicePage" Width="340" Height="376" HorizontalAlignment="Center" VerticalAlignment="Top">
                     <local:RowList Margin="10,8,10,0">
                         <Button Style="{StaticResource BackButton}" Content="ЗВОНОК" Click="DiscordVoiceBack_Click"/>
                         <Button Style="{StaticResource RowButton}" Click="DiscordVoice_Click">
@@ -1700,6 +1705,14 @@
                                                  HorizontalAlignment="Left" VerticalAlignment="Center"/>
                                 <TextBlock Style="{StaticResource RowLabel}" Text="Остров в звонке"/>
                                 <local:Toggle x:Name="DiscordVoiceSwitch" Style="{StaticResource RowSwitch}"/>
+                            </Grid>
+                        </Button>
+                        <Button Style="{StaticResource RowButton}" Click="DiscordBass_Click"
+                                AutomationProperties.HelpText="Показывать Bass рядом с аватарками в звонке.">
+                            <Grid>
+                                <local:Icon Style="{StaticResource RowIcon}" Kind="Sparkle"/>
+                                <TextBlock Style="{StaticResource RowLabel}" Text="Bass в звонке"/>
+                                <local:Toggle x:Name="DiscordBassSwitch" Style="{StaticResource RowSwitch}"/>
                             </Grid>
                         </Button>
                         <Button Style="{StaticResource RowButton}" Click="DiscordSpeaking_Click">

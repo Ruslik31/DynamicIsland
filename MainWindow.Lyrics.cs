@@ -14,6 +14,7 @@ public partial class MainWindow
     const double MaxCompactMediaWidth = 440;
     const double TrackNameWidth = 300;
     const double LyricInset = 77;
+    double _compactLyricLaidOutInset;
     const double LyricFadeEdge = 8;
     const double LyricScrollSpeed = 36;
     const double LyricGapSeconds = 4;
@@ -223,7 +224,9 @@ public partial class MainWindow
     void ShowLyric(string text, double seconds, bool snap, bool named)
     {
         CompactLyric old = _lyricBlock;
-        if (text == old.Text && (text.Length == 0 || (named && _lyricShowsTitle))) return;
+        double inset = LyricBox.Margin.Left + LyricBox.Margin.Right;
+        if (_compactLyricLaidOutInset == inset && text == old.Text && (text.Length == 0 || (named && _lyricShowsTitle))) return;
+        _compactLyricLaidOutInset = inset;
         CompactLyric next = _lyricBlock = old == LyricA ? LyricB : LyricA;
         _lyricShowsTitle = named;
 
@@ -234,12 +237,13 @@ public partial class MainWindow
         double width = next.DesiredSize.Width;
         Canvas.SetTop(next, Math.Round((LyricBox.Height - next.DesiredSize.Height) / 2));
 
+        double min = CompactMediaWidth + Math.Max(0, inset - LyricInset);
         _compactMediaWidth = text.Length == 0
-            ? CompactMediaWidth
-            : Math.Clamp(width + 2 * LyricFadeEdge + LyricInset, CompactMediaWidth, MaxCompactMediaWidth);
+            ? min
+            : Math.Clamp(width + 2 * LyricFadeEdge + inset, min, MaxCompactMediaWidth);
         next.IslandWidth = _compactMediaWidth;
         CentreLyrics();
-        double box = _compactMediaWidth - LyricInset;
+        double box = _compactMediaWidth - inset;
         double overflow = width - (box - 2 * LyricFadeEdge);
         if (!snap) _width.Tune(280, 30);
         UpdateTargets();

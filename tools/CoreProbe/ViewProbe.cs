@@ -12,6 +12,8 @@ static class ViewProbe
 {
     const BindingFlags Hidden = BindingFlags.Instance | BindingFlags.NonPublic;
 
+    static Rect MascotInk(BassMascot mascot) => mascot.DrawingBounds();
+
     static bool DrawsMascot(BassMascot mascot)
     {
         int width = (int)Math.Ceiling(mascot.ActualWidth), height = (int)Math.Ceiling(mascot.ActualHeight);
@@ -23,7 +25,7 @@ static class ViewProbe
         image.Render(tile);
         byte[] pixels = new byte[width * height * 4];
         image.CopyPixels(pixels, width * 4, 0);
-        return pixels.Where((value, i) => i % 4 == 3 && value > 0).Any();
+        return pixels.Where((value, i) => i % 4 == 3 && value >= 18).Any();
     }
 
     public static int Run()
@@ -226,8 +228,12 @@ static class ViewProbe
                     morph.Invoke(window, [idle]);
                     await Task.Delay(350);
                     var mascot = window.IdleView.Children.OfType<BassMascot>().Single();
-                    if (!mascot.IsVisible || mascot.ActualWidth <= 0 || mascot.IsHitTestVisible || !DrawsMascot(mascot))
-                        throw new Exception("Mascot layout or input transparency");
+                    var idleInk = MascotInk(mascot);
+                    if (!mascot.IsVisible || mascot.IsHitTestVisible || !DrawsMascot(mascot) || idleInk.Width < 44 || idleInk.Height < 20 ||
+                        idleInk.Y < 1 || idleInk.Y + idleInk.Height >= mascot.ActualHeight ||
+                        window.IdleView.Width < 140)
+                        throw new Exception($"Idle Bass is small or clipped: {idleInk}");
+                    Console.WriteLine($"PASS idle Bass fills {idleInk.Width:F0}×{idleInk.Height:F0} DIPs without clipping");
                     var media = views.Keys.Cast<object>().Single(k => k.ToString() == "Media");
                     var look = Enum.Parse(voice.GetType(), "Look");
                     var dancing = type.GetField("_musicBass", Hidden)!;
@@ -236,7 +242,11 @@ static class ViewProbe
                     await Task.Delay(350);
                     if (dancing.GetValue(window) is not BassMascot musicBass)
                         throw new Exception("Missing compact music Bass");
-                    bool musicPixels = DrawsMascot(musicBass);
+                    var musicInk = MascotInk(musicBass);
+                    bool musicPixels = DrawsMascot(musicBass) && musicInk.Width >= 44 && musicInk.Height >= 19 && musicInk.Y >= 1 &&
+                        musicInk.Y + musicInk.Height < musicBass.ActualHeight;
+                    if (musicBass.RenderTransform.Value != Matrix.Identity || window.LyricBox.Margin.Right != 81)
+                        throw new Exception("Compact music rescaled Bass or did not reserve the lyrics gap");
                     if (!musicBass.IsVisible || window.Eq.IsVisible || musicBass.IsHitTestVisible || !musicPixels)
                         throw new Exception($"Bass not drawn in compact music: visible={musicBass.IsVisible}, eq={window.Eq.IsVisible}, hit={musicBass.IsHitTestVisible}, pixels={musicPixels}, size={musicBass.RenderSize}, pose={typeof(BassMascot).GetField("_pose", Hidden)!.GetValue(musicBass)}, parent={window.Shared.Visibility}, x={System.Windows.Controls.Canvas.GetLeft(musicBass)}, y={System.Windows.Controls.Canvas.GetTop(musicBass)}");
                     var rows = type.GetMethod("ApplyActivityRows", Hidden)!;
@@ -269,7 +279,36 @@ static class ViewProbe
                         throw new Exception("Disabling did not restore original clock");
                     if (dancing.GetValue(window) != null || settingsSlot.Children.Count != 0)
                         throw new Exception("Disabling did not remove the other Bass visuals");
-                    Console.WriteLine("PASS Bass appears in compact music and in settings, stays out of voice and restores the clock");
+                    Console.WriteLine($"PASS compact music Bass fills {musicInk.Width:F0}×{musicInk.Height:F0} DIPs at native size, with a separate lyrics margin");
+
+                    var voiceCompact = Enum.Parse(voice.GetType(), "Voice");
+                    var discordBass = type.GetMethod("ShowDiscordBass", Hidden)!;
+                    discordBass.Invoke(window, [false]);
+                    morph.Invoke(window, [voiceCompact]);
+                    await Task.Delay(350);
+                    double plainWidth = window.VoiceView.Width;
+                    int avatars = window.VoiceAvatars.Children.Count;
+                    if (window.VoiceBassSlot.IsVisible) throw new Exception("Discord Bass is visible while disabled");
+                    discordBass.Invoke(window, [true]);
+                    await Task.Delay(550);
+                    var callBass = window.VoiceBassSlot.Children.OfType<BassMascot>().Single();
+                    var avatarBounds = window.VoiceAvatars.TransformToAncestor(window.VoiceView).TransformBounds(
+                        new Rect(window.VoiceAvatars.RenderSize));
+                    var bassBounds = window.VoiceBassSlot.TransformToAncestor(window.VoiceView).TransformBounds(
+                        new Rect(window.VoiceBassSlot.RenderSize));
+                    if (!window.VoiceBassSlot.IsVisible || !DrawsMascot(callBass) || callBass.IsHitTestVisible ||
+                        window.VoiceView.Width < plainWidth + 65 || window.VoiceAvatars.Children.Count != avatars ||
+                        avatarBounds.Right > bassBounds.Left)
+                        throw new Exception("Discord Bass overlaps or replaces call avatars");
+                    morph.Invoke(window, [voice]);
+                    await Task.Delay(350);
+                    if (!window.VoiceBigBassSlot.IsVisible || window.VoiceChannelName.MaxWidth != 220 ||
+                        window.VoiceBigBassSlot.Children.OfType<BassMascot>().Single().IsHitTestVisible)
+                        throw new Exception("Expanded call does not leave a separate Bass slot");
+                    discordBass.Invoke(window, [false]);
+                    if (window.VoiceBigBassSlot.IsVisible || window.VoiceChannelName.MaxWidth != 290)
+                        throw new Exception("Disabling Discord Bass did not restore the call header");
+                    Console.WriteLine("PASS independent Discord switch reserves space without changing avatars and call controls");
                     finished = true;
                     app.Shutdown();
                     return;

@@ -90,6 +90,7 @@ static class Settings
     static readonly HashSet<string> ManualAfkChannels = new(
         Read(nameof(ManualAfkChannels), Array.Empty<string>()), StringComparer.Ordinal);
     static bool _discordVoice = ReadSwitch(nameof(DiscordVoice)), _discordSpeaking = ReadSwitch(nameof(DiscordSpeaking));
+    static bool _discordBass = ReadSwitch(nameof(DiscordBass), false);
     static bool _discordMoves = ReadSwitch(nameof(DiscordMoves), true), _discordInGames = ReadSwitch(nameof(DiscordInGames));
     static bool _discordDm = ReadSwitch(nameof(DiscordDm)), _discordMention = ReadSwitch(nameof(DiscordMention));
     static bool _discordEveryone = ReadSwitch(nameof(DiscordEveryone), false), _discordPreview = ReadSwitch(nameof(DiscordPreview));
@@ -278,6 +279,12 @@ static class Settings
     {
         get => _discordQuietFocused;
         set => Write(nameof(DiscordQuietFocused), _discordQuietFocused = value);
+    }
+
+    public static bool DiscordBass
+    {
+        get => _discordBass;
+        set => Write(nameof(DiscordBass), _discordBass = value);
     }
 
     public static bool DiscordLink

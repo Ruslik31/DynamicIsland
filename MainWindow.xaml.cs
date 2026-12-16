@@ -67,7 +67,7 @@ public partial class MainWindow : Window
         [View.VoiceBig] = new(360, 170, 38),
         [View.Message] = new(340, 72, 31),
         [View.Discord] = new(300, 340, 34),
-        [View.DiscordVoice] = new(340, 338, 34),
+        [View.DiscordVoice] = new(340, 376, 34),
         [View.DiscordMessages] = new(340, 298, 34),
     };
 
@@ -717,7 +717,8 @@ public partial class MainWindow : Window
 
     PillShape ShapeOf(View view) => view switch
     {
-        View.Voice => PillShapes[view] with { Width = _voiceWidth },
+        View.Idle => PillShapes[view] with { Width = IdleView.Width },
+        View.Voice => PillShapes[view] with { Width = _voiceWidth + (VoiceBassSlot.Visibility == Visibility.Visible ? 75 : 0) },
         View.VoiceBig => PillShapes[view] with { Height = VoiceBigView.Height },
         View.Media => PillShapes[view] with { Width = _compactMediaWidth },
         View.MediaBig when _playerHasLyricRoom => PillShapes[view] with { Height = PlayerHeight + PlayerLyricsHeight },

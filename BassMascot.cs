@@ -30,7 +30,7 @@ public sealed class BassMascot : FrameworkElement
     static readonly Brush Ice = Frozen(new LinearGradientBrush(Colors.White, Color.FromRgb(144, 212, 255), 90));
     static readonly Brush EarBlue = Frozen(new SolidColorBrush(Color.FromRgb(105, 166, 242)));
     static readonly Pen EarEdge = Frozen(new Pen(new LinearGradientBrush(
-        Color.FromRgb(211, 226, 249), Color.FromRgb(69, 84, 119), 90), .95) { LineJoin = PenLineJoin.Round });
+        Color.FromRgb(211, 226, 249), Color.FromRgb(79, 98, 137), 90), 1.25) { LineJoin = PenLineJoin.Round });
     static readonly Pen Whisker = Stroke(White(.62), 1.25);
     static readonly Pen Lip = Stroke(Brushes.White, 1.65);
     static readonly Pen Lid = Stroke(Brushes.White, 2.15);
@@ -134,7 +134,7 @@ public sealed class BassMascot : FrameworkElement
         bool active = _idleReady && AnimationsAllowed;
         var gesture = active ? _idleGesture.At(now) : default;
         bool asleep = CompactMusic ? !PlaybackActive : active && now >= 25;
-        Place(new(new Rect(0, 4, ActualWidth, Math.Max(0, Math.Min(ActualHeight, 34) - 4)), 5,
+        Place(new(new Rect(0, 9, ActualWidth, Math.Max(0, Math.Min(ActualHeight, 34) - 9)), 9,
             CompactMusic ? 1 : 0, 0, 0, asleep ? 1 : 0, 0, 0, Gesture: gesture));
         return active && now < _idleGesture.Start + _idleGesture.Duration;
     }
@@ -177,7 +177,16 @@ public sealed class BassMascot : FrameworkElement
         InvalidateVisual();
     }
 
-    protected override void OnRender(DrawingContext dc)
+    protected override void OnRender(DrawingContext dc) => DrawMascot(dc);
+
+    internal Rect DrawingBounds()
+    {
+        var drawing = new DrawingGroup();
+        using (var context = drawing.Open()) DrawMascot(context);
+        return drawing.Bounds;
+    }
+
+    void DrawMascot(DrawingContext dc)
     {
         Rect pill = _pose.Pill;
         if (pill.Width < 64) return;
@@ -193,14 +202,14 @@ public sealed class BassMascot : FrameworkElement
         if (!Activity)
         {
             PullLayout pull = _pose.Pull;
-            double x = (music * (half - FaceInset) + 23 * clock + 2.3 * _pose.Gaze) * (1 - pull.Stack);
+            double x = (23 * clock + 2.3 * _pose.Gaze) * (1 - pull.Stack);
             double look = g.Look * (1 - clock);
             double sway = playing * _dance.Sway;
             double nod = playing * _dance.Nod;
             double angle = 6 * look + 3.2 * sway + 8 * g.Shake;
             x += 3.4 * look + 1.8 * sway + 2.4 * g.Shake;
             double y = mid - 1.5 + _pose.Sleep - pull.Lift + 3.1 * nod - 1.2 * g.Yawn;
-            double size = 1 - .19 * clock * (1 - pull.Stack) - .05 * music + .3 * pull.Zoom;
+            double size = 1.12 - .19 * clock * (1 - pull.Stack) + .3 * pull.Zoom;
             dc.PushTransform(_breath);
             var face = Matrix.Identity;
             face.Scale(size, size * (1 - .12 * nod));
@@ -281,7 +290,7 @@ public sealed class BassMascot : FrameworkElement
                 int band = n == 0 ? 0 : (side < 0 ? 2 : 3) + n;
                 double rest = n == 0 ? 11 : 5.5;
                 double level = Band(band);
-                double h = (rest + music * (3 + 11 * level - rest)) * open;
+                double h = (rest + music * (6.5 + 9 * level - rest)) * open;
                 double x = side * (10 + 3.8 * n);
                 DrawBar(dc, x, h, music);
             }
