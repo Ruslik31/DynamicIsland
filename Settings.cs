@@ -93,6 +93,13 @@ static class Settings
     static int _discordMusicState = Math.Clamp(Read(nameof(DiscordMusicState), (int)DiscordMusicState.Normal), 0, 2);
     static bool _music = ReadSwitch(nameof(Music));
     static bool _trackSwipe = ReadSwitch(nameof(TrackSwipe), false);
+    static bool _trackSwipeLeftNext = ReadSwitch(nameof(TrackSwipeLeftNext), false);
+
+    public static bool TrackSwipeLeftNext
+    {
+        get => _trackSwipeLeftNext;
+        set => Write(nameof(TrackSwipeLeftNext), _trackSwipeLeftNext = value);
+    }
 
     public static bool TrackSwipe
     {

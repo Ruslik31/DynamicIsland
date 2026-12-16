@@ -216,11 +216,12 @@ public partial class MainWindow
 
     internal static bool ShouldLeanMain(bool setting, bool hasMusic) => setting && hasMusic;
 
-    internal static int TrackDirection(double distance, double pace) => -DragDirection(distance, pace, LeanToSkip);
+    internal static int TrackDirection(double distance, double pace, bool leftNext) =>
+        (leftNext ? -1 : 1) * DragDirection(distance, pace, LeanToSkip);
 
     bool SkipBySwipe(double distance, double pace)
     {
-        int way = TrackDirection(distance, pace);
+        int way = TrackDirection(distance, pace, Settings.TrackSwipeLeftNext);
         if (way == 0 || !IsMediaActive) return false;
         RememberSkip(way);
         if (way > 0) _media.Next();

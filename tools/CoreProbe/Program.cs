@@ -44,9 +44,11 @@ static class Program
             Settings.ResolveBassCat(1, false, true) && !Settings.ResolveBassCat(0, true, false),
             "legacy selection migrates once; cat and ears then keep independent saved values");
         Check(!MainWindow.ShouldLeanMain(false, true) && !MainWindow.ShouldLeanMain(true, false) &&
-            MainWindow.ShouldLeanMain(true, true) && MainWindow.TrackDirection(-50, 0) == 1 &&
-            MainWindow.TrackDirection(50, 0) == -1 && MainWindow.TrackDirection(10, 0) == 0 &&
-            MainWindow.TrackDirection(-14, -600) == 1, "main swipe is opt-in and follows upstream track direction and fling threshold");
+            MainWindow.ShouldLeanMain(true, true) &&
+            MainWindow.TrackDirection(-50, 0, leftNext: false) == -1 && MainWindow.TrackDirection(50, 0, leftNext: false) == 1 &&
+            MainWindow.TrackDirection(-50, 0, leftNext: true) == 1 && MainWindow.TrackDirection(50, 0, leftNext: true) == -1 &&
+            MainWindow.TrackDirection(10, 0, leftNext: false) == 0 && MainWindow.TrackDirection(-14, -600, leftNext: true) == 1,
+            "main swipe is opt-in; both directions honor the same distance and fling threshold");
         Check(MainWindow.ChooseDockAxis(new System.Windows.Vector(-34, 24)) == MainWindow.DockAxis.Horizontal &&
             MainWindow.ChooseDockAxis(new System.Windows.Vector(11, 40)) == MainWindow.DockAxis.Vertical &&
             MainWindow.ChooseDockAxis(new System.Windows.Vector(2, 4)) == MainWindow.DockAxis.None &&

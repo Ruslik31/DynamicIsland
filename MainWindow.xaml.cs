@@ -49,7 +49,7 @@ public partial class MainWindow : Window
         [View.TimerSet] = new(350, 190, 38),
         [View.RecordBig] = new(340, 92, 40),
         [View.RecordSet] = new(320, 92, 40),
-        [View.Menu] = new(300, 468, 34),
+        [View.Menu] = new(300, 504, 34),
         [View.Mixer] = new(380, 140, 34),
         [View.Settings] = new(320, 537, 34),
         [View.Modes] = new(368, 330, 34),

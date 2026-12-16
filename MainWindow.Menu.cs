@@ -120,9 +120,16 @@ public partial class MainWindow
         MenuTrackSwipeSwitch.Set(Settings.TrackSwipe, animate: true);
     }
 
+    void MenuSwipeLeft_Click(object sender, RoutedEventArgs e)
+    {
+        Settings.TrackSwipeLeftNext = MenuSwipeLeftSegments.PickUnderPointer() == 1;
+        MenuSwipeLeftSegments.Set(Settings.TrackSwipeLeftNext ? 1 : 0, animate: true);
+    }
+
     void UpdateSwitches(bool animate)
     {
         MenuTrackSwipeSwitch.Set(Settings.TrackSwipe, animate);
+        MenuSwipeLeftSegments.Set(Settings.TrackSwipeLeftNext ? 1 : 0, animate);
         if (_views.ContainsKey(View.Settings)) SyncSettingsSwitches(animate);
         if (_views.ContainsKey(View.Lyrics)) SyncLyricsSwitches(animate);
         if (_views.ContainsKey(View.Look))

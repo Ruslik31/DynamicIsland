@@ -255,10 +255,20 @@ static class CompanionProbe
         Console.WriteLine("PASS real WPF rendering: combined rim ears plus cat, cat alone, ears alone and both off");
 
         var skip = app.GetField("_skipDirection", hidden)!;
-        if (!(bool)Call("SkipBySwipe", -55d, 0d)! || (int)skip.GetValue(window)! != 1 ||
-            !(bool)Call("SkipBySwipe", 55d, 0d)! || (int)skip.GetValue(window)! != -1)
-            throw new Exception("Horizontal swipe did not dispatch next and previous respectively");
-        Console.WriteLine("PASS left issues next track and right issues previous track");
+        foreach (bool leftNext in new[] { false, true })
+        {
+            Set("_trackSwipeLeftNext", leftNext);
+            int nextForLeft = leftNext ? 1 : -1;
+            if (!(bool)Call("SkipBySwipe", -55d, 0d)! || (int)skip.GetValue(window)! != nextForLeft ||
+                !(bool)Call("SkipBySwipe", 55d, 0d)! || (int)skip.GetValue(window)! != -nextForLeft)
+                throw new Exception("Horizontal swipes did not honor the selected direction");
+        }
+        morph.Invoke(window, [Key("Menu")]);
+        await Task.Delay(350);
+        if (!window.MenuSwipeLeftSegments.IsVisible || window.MenuSwipeLeftSegments.Labels != "Назад|Далее" ||
+            window.MenuSwipeLeftSegments.Parent == window.MenuTrackSwipeSwitch.Parent)
+            throw new Exception("Gesture direction selector is missing or not independent of the main switch");
+        Console.WriteLine("PASS both swipe directions and independent menu selector");
 
     }
 }

@@ -1838,7 +1838,7 @@
                     </local:RowList>
                 </Grid>
 
-                <Grid x:Name="MenuView" Width="300" Height="468" HorizontalAlignment="Center" VerticalAlignment="Top">
+                <Grid x:Name="MenuView" Width="300" Height="504" HorizontalAlignment="Center" VerticalAlignment="Top">
                     <local:RowList Margin="10,14,10,0">
                         <TextBlock Style="{StaticResource Caption}" Text="DISCORD ISLAND" Margin="12,0,0,6"/>
                         <Button Style="{StaticResource MenuRowButton}" Click="DiscordRow_Click">
@@ -1907,11 +1907,19 @@
                             </Grid>
                         </Button>
                         <Button Style="{StaticResource MenuRowButton}" Click="MenuTrackSwipe_Click"
-                                AutomationProperties.HelpText="Перетаскивание влево — следующий трек, вправо — предыдущий.">
+                                AutomationProperties.HelpText="Включает смену трека горизонтальным жестом на основном острове.">
                             <Grid>
                                 <local:Icon Style="{StaticResource RowIcon}" Kind="Note"/>
                                 <TextBlock Style="{StaticResource RowLabel}" Text="Смена треков свайпом"/>
                                 <local:Toggle x:Name="MenuTrackSwipeSwitch" Style="{StaticResource RowSwitch}"/>
+                            </Grid>
+                        </Button>
+                        <Button Style="{StaticResource MenuRowButton}" Click="MenuSwipeLeft_Click"
+                                AutomationProperties.HelpText="Какой трек включает свайп влево. Действует на обоих музыкальных островах.">
+                            <Grid>
+                                <local:Icon Style="{StaticResource RowIcon}" Kind="Back"/>
+                                <TextBlock Style="{StaticResource RowLabel}" Text="Свайп влево"/>
+                                <local:Segments x:Name="MenuSwipeLeftSegments" Style="{StaticResource RowSegments}" Labels="Назад|Далее"/>
                             </Grid>
                         </Button>
                         <Button Style="{StaticResource MenuRowButton}" Click="SettingsRow_Click">
