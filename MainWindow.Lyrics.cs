@@ -130,11 +130,11 @@ public partial class MainWindow
         string text = index < 0 ? "" : lines[index].Text;
         TimeSpan end = index + 1 < lines.Length ? lines[index + 1].Time : _media.Duration;
         double seconds = (end - at).TotalSeconds;
-        bool named = text.Length == 0 && (index < 0 || seconds >= LyricGapSeconds);
+        bool named = PausedMusicFace || text.Length == 0 && (index < 0 || seconds >= LyricGapSeconds);
 
         if (_view == View.Media)
         {
-            if (!ReferenceEquals(lines, _lyricLines) || index != _lyricIndex || (named && title != _lyricTitle) || snap)
+            if (!ReferenceEquals(lines, _lyricLines) || index != _lyricIndex || named != _lyricShowsTitle || (named && title != _lyricTitle) || snap)
             {
                 _lyricLines = lines;
                 _lyricIndex = index;
@@ -145,7 +145,9 @@ public partial class MainWindow
 
         if (hasNormalMusic)
         {
-            bool hasLyrics = Settings.Lyrics && lines.Length > 0;
+            bool hasLyrics = !PausedMusicFace && Settings.Lyrics && lines.Length > 0;
+            NormalMusicTitle.Opacity = PausedMusicFace ? .8 : 1;
+            NormalMusicArtist.SetVisible(!PausedMusicFace);
             NormalMusicInfo.SetVisible(!hasLyrics || named);
 
             if (hasLyrics)

@@ -59,7 +59,8 @@ public partial class MainWindow
     Rect _pillRect = Rect.Empty, _bubbleRect = Rect.Empty, _growFrom = Rect.Empty;
     readonly List<(int L, int T, int R, int B, int Rad)> _pieces = new(5);
     (int L, int T, int R, int B, int Rad)[] _region = [];
-    readonly List<Native.EarRegion> _earPieces = new(6);
+    readonly List<Native.EarRegion> _earPieces = new(8);
+    readonly List<Native.EarRegion> _voiceEarPieces = new(2), _previousVoiceEarPieces = new(2);
     Native.EarRegion[] _earRegion = [];
     readonly Spring _bubbleGrow = new(0, 300, 24), _islandShift = new(0, 300, 24), _normalTransition = new(Settings.DiscordMusicState == DiscordMusicState.Normal ? 1 : 0, 240, 24), _bottomMusicScale = new(1, 320, 20), _bottomMusicWidth = new(CompactMediaWidth, 280, 28);
     bool _bottomMusicHovered, _bottomMusicPressed, _bottomMusicDragging, _bottomMusicDropToCompact;
@@ -213,7 +214,9 @@ public partial class MainWindow
         bool bubbleHasMusic = music && !isNormal;
         bool split = compact && (bubbleHasMusic || record || timer || shelf || update);
 
-        double targetMusicWidth = Settings.DiscordMusicMini ^ _bubbleDropArmed ? MusicMiniWidth : HasCompanionBass && !Settings.MusicBassEarsOnly ? SideMusicBassWidth : MusicBubbleWidth;
+        double targetMusicWidth = Settings.DiscordMusicMini ^ _bubbleDropArmed ? MusicMiniWidth :
+            PausedMusicFace && bubbleHasMusic ? CompactMediaWidth :
+            HasCompanionBass && !MusicEarsWithoutFace ? SideMusicBassWidth : MusicBubbleWidth;
         if (_bubbleDropToNormal) targetMusicWidth = 210;
 
         _musicBubbleWidth.Target = targetMusicWidth;
@@ -357,11 +360,11 @@ public partial class MainWindow
         IslandScale.ScaleX = IslandScale.ScaleY = scale;
         RootSize.ScaleX = RootSize.ScaleY = size;
         double topGap = _topGap.Value / size;
-        if (Settings.MusicBassEarsOnly && ShowingMusicBass)
+        if ((Settings.MusicBassEarsOnly || PausedMusicFace) && ShowingMusicBass)
         {
             // The lower companion has this space naturally. The solo pill is next to the screen edge.
             double earVisibility = Math.Clamp((54 - h) / 20, 0, 1);
-            double earGap = EarGap(FullEarHeadroom, Settings.MusicSmallEars) * scale + EarScreenInset / size;
+            double earGap = EarGap(FullEarHeadroom, PausedMusicFace || Settings.MusicSmallEars) * scale + EarScreenInset / size;
             topGap += Math.Max(0, earGap - topGap) * earVisibility;
         }
         else if (Settings.DiscordBassEarsOnly && HasVoiceBass)
@@ -513,7 +516,18 @@ public partial class MainWindow
         _earPieces.Clear();
         _idleBass?.AppendEarRegions(this, dpi, _earPieces);
         _musicBass?.AppendEarRegions(this, dpi, _earPieces);
-        _discordBass?.AppendEarRegions(this, dpi, _earPieces);
+        _voiceEarPieces.Clear();
+        _discordBass?.AppendEarRegions(this, dpi, _voiceEarPieces);
+        _earPieces.AddRange(_voiceEarPieces);
+        if (_morphing && _voiceEarPieces.Count != 0 && _view is View.Voice or View.VoiceBig)
+        {
+            // The native clip can advance before the layered WPF surface presents this frame.
+            // Retain only the preceding ear silhouettes, never the gap between them.
+            foreach (var polygon in _previousVoiceEarPieces)
+                if (!_voiceEarPieces.Contains(polygon)) _earPieces.Add(polygon);
+        }
+        _previousVoiceEarPieces.Clear();
+        _previousVoiceEarPieces.AddRange(_voiceEarPieces);
         _sideMusicBass?.AppendEarRegions(this, dpi, _earPieces);
         _bottomMusicBass?.AppendEarRegions(this, dpi, _earPieces);
         var next = System.Runtime.InteropServices.CollectionsMarshal.AsSpan(pieces);
@@ -656,7 +670,14 @@ public partial class MainWindow
         BubbleGlow.Width = wide;
         BubbleGlow.Height = Bubble.Height;
 
-        BubbleMusicInfo.SetVisible(false);
+        bool pauseTitle = PausedMusicFace && musicWidth > 150 && !Settings.DiscordMusicMini;
+        BubbleMusicInfo.SetVisible(pauseTitle);
+        if (pauseTitle)
+        {
+            BubbleMusicInfo.Margin = new Thickness(36, 0, 79, 0);
+            BubbleMusicTitle.Opacity = .8;
+            BubbleMusicArtist.SetVisible(false);
+        }
         double open = Math.Clamp((musicWidth - MusicMiniWidth) / (MusicBubbleWidth - MusicMiniWidth), 0, 1);
         BubbleCoverBox.Margin = new Thickness(6 + 2 * open, 0, 0, 0);
         BubbleEq.Opacity = Math.Clamp(open * 2 - 1, 0, 1);

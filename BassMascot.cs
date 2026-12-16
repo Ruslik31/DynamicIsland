@@ -13,7 +13,7 @@ public sealed class BassMascot : FrameworkElement
     internal const double FaceInset = 36;
     internal const double RimHeadroom = 9;
     internal readonly record struct Pose(Rect Pill, double Gap, double Music, double Clock, double Gaze,
-        double Sleep, double Blink, double Smile, PullLayout Pull = default, BassGesture.Frame Gesture = default, double FaceX = 0, bool EarsOnly = false, bool PocketEars = false);
+        double Sleep, double Blink, double Smile, PullLayout Pull = default, BassGesture.Frame Gesture = default, double FaceX = 0, bool EarsOnly = false, bool PocketEars = false, bool PausedMusic = false);
 
     internal readonly record struct PullLayout(double Stack, double Lift, double Zoom)
     {
@@ -364,7 +364,7 @@ public sealed class BassMascot : FrameworkElement
             {
                 int band = n == 0 ? 0 : (side < 0 ? 2 : 3) + n;
                 double rest = n == 0 ? 11 : 5.5;
-                double level = Band(band);
+                double level = _pose.PausedMusic ? 0 : Band(band);
                 double h = EyeBarHeight(rest, music, level, open);
                 double x = side * (10 + 3.8 * n);
                 DrawBar(dc, x, h, music);
@@ -385,6 +385,11 @@ public sealed class BassMascot : FrameworkElement
     void DrawBar(DrawingContext dc, double x, double height, double music)
     {
         var rect = new Rect(x - 1.35, -height / 2, 2.7, height);
+        if (_pose.PausedMusic)
+        {
+            dc.DrawRoundedRectangle(Shades.White(.88), null, rect, 1.35, 1.35);
+            return;
+        }
         if (music > .5 && Meter?.Dots == true)
         {
             int dots = Math.Max(1, (int)Math.Round(height / 3.4));

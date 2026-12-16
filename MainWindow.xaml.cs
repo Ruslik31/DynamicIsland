@@ -279,8 +279,8 @@ public partial class MainWindow : Window
         ArtGlow.Fill = _artGlowBrush;
         ArtRing.Accent = _accentBrush;
         LyricBox.CacheMode = _lyricCache;
-        Eq.Fill = BubbleEq.Fill = _accentBrush;
-        Eq.Dots = BubbleEq.Dots = Settings.Dots;
+        Eq.Fill = BubbleEq.Fill = NormalEq.Fill = _accentBrush;
+        Eq.Dots = BubbleEq.Dots = NormalEq.Dots = Settings.Dots;
         SeekLines.Accent = _accentBrush;
         SeekPlain.Glow = SeekLines.Glow = Settings.SeekGlow;
         PlayerMatrix.Rounding = PillShapes[View.MediaBig].Radius;

@@ -14,7 +14,7 @@ static class ViewProbe
 
     static Rect MascotInk(BassMascot mascot) => mascot.DrawingBounds();
 
-    static void CheckEarRegion(MainWindow window, BassMascot mascot, BassMascot.Pose pose, double? center = null)
+    internal static void CheckEarRegion(MainWindow window, BassMascot mascot, BassMascot.Pose pose, double? center = null)
     {
         var hwnd = new WindowInteropHelper(window).Handle;
         _ = MascotInk(mascot);
@@ -623,6 +623,7 @@ static class ViewProbe
                     var preferredMusic = typeof(Settings).GetField("_discordMusicState", settingsPrivate)!;
                     var previewMedia = (MediaService)type.GetField("_media", Hidden)!.GetValue(window)!;
                     previewMedia.SetPreviewTrack("Test track");
+                    typeof(MediaService).GetProperty(nameof(MediaService.IsPlaying))!.SetValue(previewMedia, true);
                     type.GetField("_lastPlayedAt", Hidden)!.SetValue(window, DateTime.UtcNow);
                     showBass.Invoke(window, [true]);
                     var shapeTargets = type.GetMethod("UpdateTargets", Hidden)!;

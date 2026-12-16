@@ -86,7 +86,8 @@ public partial class MainWindow
             SyncAccent();
         }
 
-        if (_media.IsPlaying != _shownPlaying)
+        bool changedPlayback = _media.IsPlaying != _shownPlaying;
+        if (changedPlayback)
         {
             _shownPlaying = _media.IsPlaying;
             SwapIcons(_shownPlaying ? PlayIcon : PauseIcon, _shownPlaying ? PauseIcon : PlayIcon, MediaBigView.IsVisible);
@@ -97,7 +98,9 @@ public partial class MainWindow
         bool bubbleShowsIt = ShowsVoice && Settings.DiscordMusicBubble;
         if (Settings.Music && !Settings.GameMode && !bubbleShowsIt && (turned || (newTrack && _media.IsPlaying))) ShowTransient(View.Toast, ToastSeconds);
         TrackLyrics();
+        SyncMusicBassLayout();
         UpdateView();
+        if (changedPlayback || newTrack) UpdateTargets();
         UpdateLyric();
     }
 
@@ -239,10 +242,10 @@ public partial class MainWindow
         AimDiscordBass(_clock.Elapsed.TotalSeconds);
         UpdateTickRate();
         if ((!ShowingMusicBass && !HasCompanionBass) || !_media.IsPlaying) AdvanceMusicBass(false, 0);
-        Eq.SetVisible(!Settings.GameMode && !ShowingActivityRing && !ShowingMusicBass);
+        Eq.SetVisible(!Settings.GameMode && !ShowingActivityRing && (!ShowingMusicBass || MusicEarsWithoutFace));
         ActivityHit.SetVisible(ShowingActivityRing);
-        BubbleEq.SetVisible(!Settings.GameMode && _sideMusicBass is not { IsVisible: true });
-        NormalEq.SetVisible(!Settings.GameMode && _bottomMusicBass is not { IsVisible: true });
+        BubbleEq.SetVisible(!Settings.GameMode && (_sideMusicBass is not { IsVisible: true } || MusicEarsWithoutFace));
+        NormalEq.SetVisible(!Settings.GameMode && (_bottomMusicBass is not { IsVisible: true } || MusicEarsWithoutFace));
         if (IsEqVisible) _eqLoop.Start();
         else _eqLoop.Stop();
     }

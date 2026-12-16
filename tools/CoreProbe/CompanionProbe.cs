@@ -20,6 +20,8 @@ static class CompanionProbe
         media.SetPreviewTrack("Stationary pointer test");
         typeof(MediaService).GetProperty(nameof(MediaService.IsPlaying))!.SetValue(media, true);
         app.GetField("_lastPlayedAt", hidden)!.SetValue(window, DateTime.UtcNow);
+        Set("_lyrics", false);
+        Call("OnMediaChanged");
         object noPanel = Enum.Parse(app.GetNestedType("Panel", BindingFlags.NonPublic)!, "None");
         string View() => app.GetField("_view", hidden)!.GetValue(window)!.ToString()!;
         app.GetField("_forcedView", hidden)!.SetValue(window, null);
@@ -36,6 +38,8 @@ static class CompanionProbe
         var smallMusicEars = (BassMascot)app.GetField("_sideMusicBass", hidden)!.GetValue(window)!;
         var lowerMusicEars = (BassMascot)app.GetField("_bottomMusicBass", hidden)!.GetValue(window)!;
 
+        var poseField = typeof(BassMascot).GetField("_pose", hidden)!;
+        ((Spring)app.GetField("_userScale", hidden)!.GetValue(window)!).Snap(1.2);
         object voicePanel = Enum.Parse(noPanel.GetType(), "Voice");
         Call("UpdateView");
         await Task.Delay(350);
@@ -48,6 +52,7 @@ static class CompanionProbe
                 await Task.Delay(19);
                 if (!voiceCat.IsVisible || voiceCat.DrawingBounds().IsEmpty)
                     throw new Exception($"Discord ears flickered at frame {frame} when switching to {View()}");
+                ViewProbe.CheckEarRegion(window, voiceCat, (BassMascot.Pose)poseField.GetValue(voiceCat)!);
             }
         }
         Console.WriteLine("PASS Discord ears remain rendered throughout expand and collapse");
@@ -61,6 +66,9 @@ static class CompanionProbe
             var card = state == DiscordMusicState.Normal ? window.BottomMusic : window.Bubble;
             if (!card.IsVisible || card.ReadLocalValue(UIElement.IsHitTestVisibleProperty) is not true)
                 throw new Exception($"Missing music companion in {state}: view={View()}, wants={Call("WantsMusicBubble")}, voice={app.GetProperty("ShowsVoice", hidden)!.GetValue(window)}, card={card.Visibility}/{card.IsHitTestVisible}, split={((Spring)app.GetField("_bubbleSplit", hidden)!.GetValue(window)!).Value}");
+            if (state == DiscordMusicState.Compact && (!window.BubbleEq.IsVisible || window.BubbleEq.Opacity < .9) ||
+                state == DiscordMusicState.Normal && !window.NormalEq.IsVisible)
+                throw new Exception($"The {state} companion lost its equalizer in ears-only mode");
             Point point = card.TranslatePoint(new Point(card.ActualWidth * .72, 17), window);
             var isBottom = state == DiscordMusicState.Normal;
             var hover = (Spring)app.GetField(isBottom ? "_bottomMusicScale" : "_bubbleScale", hidden)!.GetValue(window)!;
@@ -130,6 +138,56 @@ static class CompanionProbe
         if (Math.Abs(small - 6.25) > .05 || Math.Abs(big - 8.2) > .05 || cat.IsHitTestVisible)
             throw new Exception($"Discord ear choices inverted or clipped: {small} vs {big}");
         Console.WriteLine($"PASS Discord size choices at the default gap: {small:F1} vs {big:F1}");
+
+        Set("_lyrics", false);
+        Set("_discordMusicState", (int)DiscordMusicState.Compact);
+        var playing = typeof(MediaService).GetProperty(nameof(MediaService.IsPlaying))!;
+        playing.SetValue(media, false);
+        Call("OnMediaChanged");
+        await Task.Delay(750);
+        var pauseSide = (BassMascot.Pose)poseField.GetValue(smallMusicEars)!;
+        if (!smallMusicEars.IsVisible || !pauseSide.PausedMusic || pauseSide.EarsOnly || pauseSide.FaceX <= 30 ||
+            !window.BubbleMusicInfo.IsVisible || window.BubbleMusicArtist.IsVisible || window.BubbleEq.IsVisible ||
+            !window.BubbleMusicTitle.Text.Contains("Stationary pointer test"))
+            throw new Exception($"Compact pause: Bass={smallMusicEars.IsVisible}/{pauseSide.PausedMusic}/{pauseSide.EarsOnly}/{pauseSide.FaceX:F1}, title={window.BubbleMusicInfo.IsVisible}/{window.BubbleMusicTitle.Text}, artist={window.BubbleMusicArtist.IsVisible}, eq={window.BubbleEq.IsVisible}");
+        Set("_discordMusicState", (int)DiscordMusicState.Normal);
+        Call("UpdateTargets");
+        Call("UpdateLyric", true);
+        await Task.Delay(700);
+        Call("UpdateLyric", true);
+        if (!lowerMusicEars.IsVisible || ((BassMascot.Pose)poseField.GetValue(lowerMusicEars)!) is not { PausedMusic: true, EarsOnly: false } ||
+            !window.NormalMusicInfo.IsVisible || window.NormalMusicArtist.IsVisible)
+            throw new Exception("Lower music pause did not show the title and quiet Bass");
+
+        Set("_discordEnabled", false);
+        Call("UpdateView");
+        await Task.Delay(600);
+        var solo = (BassMascot)app.GetField("_musicBass", hidden)!.GetValue(window)!;
+        var pauseSolo = (BassMascot.Pose)poseField.GetValue(solo)!;
+        if (View() != "Media" || !solo.IsVisible || !pauseSolo.PausedMusic || pauseSolo.EarsOnly || pauseSolo.FaceX <= 30)
+            throw new Exception("Solo compact player did not use the pause pose");
+        if (Environment.GetCommandLineArgs().Contains("--pause-image"))
+        {
+            Call("ApplyShape");
+            window.UpdateLayout();
+            int w = (int)Math.Ceiling(window.ActualWidth), h = (int)Math.Ceiling(window.ActualHeight);
+            var shot = new System.Windows.Media.Imaging.RenderTargetBitmap(w, h, 96, 96, PixelFormats.Pbgra32);
+            shot.Render(window);
+            Rect pill = window.Island.TransformToAncestor(window).TransformBounds(pauseSolo.Pill);
+            var crop = new System.Windows.Media.Imaging.CroppedBitmap(shot, new Int32Rect(
+                Math.Max(0, (int)pill.Left - 8), 0, (int)pill.Width + 16, (int)pill.Bottom + 8));
+            var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
+            encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(crop));
+            using var png = System.IO.File.Create(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "island-paused22.png"));
+            encoder.Save(png);
+        }
+        playing.SetValue(media, true);
+        Call("OnMediaChanged");
+        await Task.Delay(500);
+        var playSolo = (BassMascot.Pose)poseField.GetValue(solo)!;
+        if (!playSolo.EarsOnly || playSolo.PausedMusic || !window.Eq.IsVisible || !Settings.MusicBassEarsOnly)
+            throw new Exception("Resume did not restore ears-only and the equalizer");
+        Console.WriteLine("PASS paused title and quiet Bass in side, lower and solo music; resume restores ears-only and EQ");
 
         morph.Invoke(window, [Key("Look")]);
         await Task.Delay(350);
