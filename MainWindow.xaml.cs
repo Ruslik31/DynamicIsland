@@ -366,6 +366,7 @@ public partial class MainWindow : Window
         UpdateClock();
         UpdateSwitches(false);
         RefreshLookPage();
+        SyncBass();
         RefreshUpdatePage();
         SyncAccent(false);
         SyncShelf();

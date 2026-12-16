@@ -201,6 +201,29 @@ static class ViewProbe
                     app.Shutdown();
                     return;
                 }
+                if (Environment.GetCommandLineArgs().Contains("--bass-preview"))
+                {
+                    if (window.IdleView.Children.OfType<BassMascot>().Any())
+                        throw new Exception("Opt-in Bass was allocated by default");
+                    type.GetMethod("ShowIdleBass", Hidden)!.Invoke(window, [true]);
+                    var idle = views.Keys.Cast<object>().Single(k => k.ToString() == "Idle");
+                    morph.Invoke(window, [idle]);
+                    await Task.Delay(350);
+                    var mascot = window.IdleView.Children.OfType<BassMascot>().Single();
+                    if (!mascot.IsVisible || mascot.ActualWidth <= 0 || mascot.IsHitTestVisible)
+                        throw new Exception("Mascot layout or input transparency");
+                    morph.Invoke(window, [voice]);
+                    await Task.Delay(350);
+                    if (mascot.IsVisible)
+                        throw new Exception("Mascot interfered with voice layout");
+                    type.GetMethod("ShowIdleBass", Hidden)!.Invoke(window, [false]);
+                    if (window.IdleView.Children.OfType<BassMascot>().Any() || window.IdleClock.Margin != new Thickness(0))
+                        throw new Exception("Disabling did not restore original clock");
+                    Console.WriteLine("PASS Bass opt-in, compact layout, voice isolation and clock restoration");
+                    finished = true;
+                    app.Shutdown();
+                    return;
+                }
                 if (Environment.GetCommandLineArgs().Contains("--frames"))
                 {
                     var small = views.Keys.Cast<object>().Single(k => k.ToString() == "Voice");

@@ -108,6 +108,13 @@ static class Settings
     static bool _lineBar = ReadSwitch(nameof(LineBar));
     static bool _seekGlow = ReadSwitch(nameof(SeekGlow));
     static bool _glass = ReadSwitch(nameof(Glass), true);
+    static bool _bass = ReadSwitch(nameof(Bass), false);
+
+    public static bool Bass
+    {
+        get => _bass;
+        set => Write(nameof(Bass), _bass = value);
+    }
     static Backdrop _backdrop = (Backdrop)Math.Clamp(Read(nameof(Backdrop), 0), 0, (int)Backdrop.Cover);
     static LyricChange _lyricChange = (LyricChange)Math.Clamp(Read(nameof(LyricChange), (int)LyricChange.Wave), 0, (int)LyricChange.Drum);
     static LyricSource _lyricSources = Known((LyricSource)Read(nameof(LyricSources), (int)LyricSource.All));

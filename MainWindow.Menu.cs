@@ -446,6 +446,7 @@ public partial class MainWindow
         SeekGlowSwitch.Set(Settings.SeekGlow, LookView.IsVisible);
         CompactProgressSegments.Set((int)Settings.CompactProgress, LookView.IsVisible);
         GlassSwitch.Set(Settings.Glass, LookView.IsVisible);
+        PageElement<Toggle>(LookView, "BassSwitch").Set(Settings.Bass, LookView.IsVisible);
         CompactMusicAnimationSwitch.Set(Settings.CompactMusicAnimation, LookView.IsVisible);
         CollapseDelaySegments.Set(Settings.CollapseDelayChoice, LookView.IsVisible);
         ((RadioButton)BackdropStrip.Children[(int)Settings.Backdrop]).IsChecked = true;
