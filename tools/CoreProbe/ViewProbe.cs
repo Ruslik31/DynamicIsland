@@ -675,9 +675,9 @@ static class ViewProbe
                     var voicePose = (BassMascot.Pose)poseField.GetValue(callBass)!;
                     var musicPose = (BassMascot.Pose)poseField.GetValue(bottomMusicBass)!;
                     if (!callBass.IsVisible || !voicePose.EarsOnly || window.VoiceBassSlot.IsVisible ||
-                        MascotInk(callBass).Bottom > voicePose.Pill.Top + 2 ||
+                        MascotInk(callBass).Bottom > voicePose.Pill.Top + 2.5 || // A full-height shell stroke spills about 2.3 DIPs into the rim.
                         !bottomMusicBass.IsVisible || musicPose.EarsOnly || window.NormalLyricBox.Margin.Right != 81)
-                        throw new Exception("Discord ears-only mode removed the separate music face or reserved an empty voice slot");
+                        throw new Exception($"Discord ears-only layout: visible={callBass.IsVisible}, ears={voicePose.EarsOnly}, slot={window.VoiceBassSlot.IsVisible}, overdraw={MascotInk(callBass).Bottom - voicePose.Pill.Top:F2}, companion={bottomMusicBass.IsVisible}/{musicPose.EarsOnly}, lyrics={window.NormalLyricBox.Margin.Right}");
 
                     voiceEars.SetValue(null, false);
                     musicEars.SetValue(null, true);
