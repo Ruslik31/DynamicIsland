@@ -20,8 +20,8 @@ public partial class MainWindow
 
     void AimBass()
     {
-        bool show = BassEnabled && !IsConcealed && (_view == View.Idle || ShowingMusicBass);
-        bool music = _view == View.Media;
+        bool show = BassEnabled && !IsConcealed && (_view == View.Idle || ShowingMusicBass || HasCompanionBass);
+        bool music = _view == View.Media || HasCompanionBass;
         if (show && !music && _grab == Grab.Pull) _pullingBass = true;
         double now = _clock.Elapsed.TotalSeconds;
         if (show && _bassShown.Target == 0)

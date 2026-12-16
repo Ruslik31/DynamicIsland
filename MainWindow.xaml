@@ -871,10 +871,10 @@
                                             </Grid>
                                         </Button>
                                         <Button Style="{StaticResource RowButton}" Click="Bass_Click"
-                                                AutomationProperties.HelpText="Виден в свернутом острове в покое и под музыку; автоскрытие сохраняется.">
+                                                AutomationProperties.HelpText="В покое наведите на кота, чтобы увидеть время. Под музыку глаза Баса двигаются в такт.">
                                             <Grid>
                                                 <local:Icon Style="{StaticResource RowIcon}" Kind="Cat"/>
-                                                <TextBlock Style="{StaticResource RowLabel}" Text="Маскот Bass"/>
+                                                <TextBlock Style="{StaticResource RowLabel}" Text="Кот Бас"/>
                                                 <Grid x:Name="BassPreviewSlot" Width="37" Height="22" HorizontalAlignment="Right"
                                                       VerticalAlignment="Center" Margin="0,0,49,0" IsHitTestVisible="False"/>
                                                 <local:Toggle x:Name="BassSwitch" Style="{StaticResource RowSwitch}"/>
@@ -2039,6 +2039,7 @@
                     <TranslateTransform x:Name="BubbleMove"/>
                 </TransformGroup>
             </Border.RenderTransform>
+            <Grid>
             <Grid x:Name="BubbleBody">
                 <local:Aura x:Name="BubbleGlow" Height="34" VerticalAlignment="Bottom" HorizontalAlignment="Left" IsHitTestVisible="False" Visibility="Collapsed"/>
                 <Grid x:Name="BubbleMusic" HorizontalAlignment="Left">
@@ -2077,6 +2078,8 @@
                     </Border>
                 </Grid>
             </Grid>
+                <Canvas x:Name="SideMusicBassLayer" IsHitTestVisible="False"/>
+            </Grid>
         </Border>
 
         <Grid x:Name="ReturnVoiceLayer" HorizontalAlignment="Center" VerticalAlignment="Top"
@@ -2094,6 +2097,7 @@
                     <TranslateTransform x:Name="BottomMusicMove"/>
                 </TransformGroup>
             </Border.RenderTransform>
+            <Grid>
             <Grid x:Name="BottomMusicBody">
                 <local:Aura x:Name="BottomMusicGlow" Height="34" VerticalAlignment="Bottom" HorizontalAlignment="Left" IsHitTestVisible="False" Visibility="Collapsed"/>
                 <Grid x:Name="NormalMusicContent" HorizontalAlignment="Left" Width="210">
@@ -2122,6 +2126,8 @@
                     <local:Equalizer x:Name="NormalEq" Bars="8" Few="5" Width="19" Height="14" IsHitTestVisible="False"
                                      HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,10,0"/>
                 </Grid>
+            </Grid>
+                <Canvas x:Name="BottomMusicBassLayer" IsHitTestVisible="False"/>
             </Grid>
         </Border>
     </Grid>

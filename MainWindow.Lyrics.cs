@@ -194,9 +194,10 @@ public partial class MainWindow
         double width = next.DesiredSize.Width;
         Canvas.SetTop(next, Math.Round((NormalLyricBox.Height - next.DesiredSize.Height) / 2));
 
+        double inset = NormalLyricInset;
         double targetWidth = text.Length == 0
             ? CompactMediaWidth
-            : Math.Clamp(width + 2 * LyricFadeEdge + LyricInset, CompactMediaWidth, MaxCompactMediaWidth);
+            : Math.Clamp(width + 2 * LyricFadeEdge + inset, CompactMediaWidth, MaxCompactMediaWidth);
         next.IslandWidth = targetWidth;
         CentreNormalLyrics();
 
@@ -205,7 +206,7 @@ public partial class MainWindow
         _bottomMusicWidth.Target = targetWidth;
         StartShapeLoop();
 
-        double box = targetWidth - LyricInset;
+        double box = targetWidth - inset;
         double overflow = width - (box - 2 * LyricFadeEdge);
 
         next.Offset.X = overflow > 0 ? LyricFadeEdge : (box - width) / 2;

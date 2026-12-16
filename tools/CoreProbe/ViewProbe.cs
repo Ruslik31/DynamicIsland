@@ -547,7 +547,8 @@ static class ViewProbe
                         if (callInk.Top >= callRim.Top - 3 || !RendersTintedEarsAboveRim(window, callInk, callRim, RimTint.Green))
                             throw new Exception($"Avatar-tinted ears do not peek above the rim in {mode}");
                     }
-                    if (window.VoiceChannelName.MaxWidth != 220 ||
+                    var bigInk = callBass.TransformToAncestor(window.Island).TransformBounds(MascotInk(callBass));
+                    if (bigInk.Width < 65 || window.VoiceChannelName.MaxWidth > 200 ||
                         window.BassLayer.Children.OfType<BassMascot>().Single().IsHitTestVisible)
                         throw new Exception("Expanded call does not leave a separate Bass slot");
                     avatarSetter.Invoke(window, [darkAvatar]);
@@ -556,9 +557,58 @@ static class ViewProbe
                     if (!RendersTintedEarsAboveRim(window, fallbackInk,
                         (Rect)type.GetField("_pillRect", Hidden)!.GetValue(window)!, RimTint.Blue))
                         throw new Exception("Dark avatar did not render the blue fallback");
+                    // Exercise both companion formats from a real WPF call layout with local demo input.
+                    const BindingFlags settingsPrivate = BindingFlags.Static | BindingFlags.NonPublic;
+                    foreach (var flag in new[] { "_discordEnabled", "_discordVoice", "_discordMusicBubble", "_music" })
+                        typeof(Settings).GetField(flag, settingsPrivate)!.SetValue(null, true);
+                    var preferredMusic = typeof(Settings).GetField("_discordMusicState", settingsPrivate)!;
+                    var previewMedia = (MediaService)type.GetField("_media", Hidden)!.GetValue(window)!;
+                    previewMedia.SetPreviewTrack("Test track");
+                    type.GetField("_lastPlayedAt", Hidden)!.SetValue(window, DateTime.UtcNow);
+                    showBass.Invoke(window, [true]);
+                    var shapeTargets = type.GetMethod("UpdateTargets", Hidden)!;
+                    foreach (var state in new[] { DiscordMusicState.Normal, DiscordMusicState.Compact })
+                    {
+                        preferredMusic.SetValue(null, (int)state);
+                        morph.Invoke(window, [state == DiscordMusicState.Normal ? voice : voiceCompact]);
+                        shapeTargets.Invoke(window, null);
+                        await Task.Delay(650);
+                        var expected = state == DiscordMusicState.Normal ? "BottomMusicBassLayer" : "SideMusicBassLayer";
+                        var musicLayer = window.FindName(expected) as System.Windows.Controls.Canvas;
+                        var companion = musicLayer?.Children.OfType<BassMascot>().SingleOrDefault();
+                        if (companion == null || !companion.IsVisible || !DrawsMascot(companion) ||
+                            companion.IsHitTestVisible || !callBass.IsVisible || ReferenceEquals(companion, callBass) ||
+                            !ReferenceEquals(companion.Meter?.Fill, window.Eq.Fill))
+                            throw new Exception($"Music and Discord Bass must be independently visible in {state}");
+                        var cover = state == DiscordMusicState.Normal ? window.NormalCoverBox : window.BubbleCoverBox;
+                        Rect coverBounds = cover.TransformToAncestor(window).TransformBounds(new Rect(cover.RenderSize));
+                        Rect companionInk = companion.TransformToAncestor(window).TransformBounds(MascotInk(companion));
+                        if (coverBounds.Right >= companionInk.Left)
+                            throw new Exception($"Bass covers the album art in {state}");
+                        if (state == DiscordMusicState.Normal && (window.NormalLyricBox.Margin.Right != 81 ||
+                            window.NormalMusicInfo.Margin.Right != 81 || window.NormalEq.IsVisible))
+                            throw new Exception("Separate music lyrics or title still uses the Bass slot");
+                    }
+                    preferredMusic.SetValue(null, (int)DiscordMusicState.Mini);
+                    shapeTargets.Invoke(window, null);
+                    await Task.Delay(450);
+                    var sideLayer = (System.Windows.Controls.Canvas)window.FindName("SideMusicBassLayer");
+                    if (sideLayer.Children.OfType<BassMascot>().Any(b => b.IsVisible))
+                        throw new Exception("Mini cover-only format unexpectedly grew a companion");
+                    preferredMusic.SetValue(null, (int)DiscordMusicState.Compact);
+                    shapeTargets.Invoke(window, null);
                     discordBass.Invoke(window, [false]);
-                    if (window.VoiceChannelName.MaxWidth != 290 || window.BassLayer.Children.Count != 0)
-                        throw new Exception("Disabling Discord Bass did not restore the call header");
+                    await Task.Delay(450);
+                    var musicOnly = (window.FindName("SideMusicBassLayer") as System.Windows.Controls.Canvas)?
+                        .Children.OfType<BassMascot>().SingleOrDefault();
+                    if (musicOnly is not { IsVisible: true } || callBass.IsVisible)
+                        throw new Exception("Disabling Discord Bass also removed the music companion");
+                    showBass.Invoke(window, [false]);
+                    applyShape.Invoke(window, null);
+                    if (musicOnly.IsVisible || window.VoiceChannelName.MaxWidth != 290 || window.BassLayer.Children.Count != 0)
+                        throw new Exception("Disabling both Bass switches did not restore the layouts");
+                    previewMedia.SetPreviewTrack(null);
+                    Console.WriteLine("PASS expanded Discord Bass is larger; both music companion layouts and independent switches work");
                     Console.WriteLine("PASS Discord Bass peeks over both call layouts with avatar tint and a blue fallback for dark avatars");
                     finished = true;
                     app.Shutdown();

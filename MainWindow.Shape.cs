@@ -206,7 +206,7 @@ public partial class MainWindow
         bool bubbleHasMusic = music && !isNormal;
         bool split = compact && (bubbleHasMusic || record || timer || shelf || update);
 
-        double targetMusicWidth = Settings.DiscordMusicMini ^ _bubbleDropArmed ? MusicMiniWidth : MusicBubbleWidth;
+        double targetMusicWidth = Settings.DiscordMusicMini ^ _bubbleDropArmed ? MusicMiniWidth : HasCompanionBass ? SideMusicBassWidth : MusicBubbleWidth;
         if (_bubbleDropToNormal) targetMusicWidth = 210;
 
         _musicBubbleWidth.Target = targetMusicWidth;
@@ -407,6 +407,8 @@ public partial class MainWindow
         // Clip the HWND to the same geometry the body will draw this frame.
         AddRegion(Island, _pillRect, Pill.CornerRadius.TopLeft, pieces, dpi);
         AddRegion(Island, _bassOverhang, 0, pieces, dpi);
+        AddRegion(BottomMusicBassLayer, _bottomBassOverhang, 0, pieces, dpi);
+        AddRegion(SideMusicBassLayer, _sideBassOverhang, 0, pieces, dpi);
         if (Bubble.IsVisible) RegionPiece(Bubble, Bubble.RenderSize.Height / 2, pieces, dpi);
         if (BottomMusic.IsVisible) RegionPiece(BottomMusic, BottomMusic.RenderSize.Height / 2, pieces, dpi);
         if (PullHandle.IsVisible) RegionPiece(PullHandle, PullHandle.RenderSize.Height / 2, pieces, dpi);
@@ -592,7 +594,7 @@ public partial class MainWindow
             {
                 _bottomClipWidth = normWidth;
                 NormalMusicContent.Width = normWidth;
-                double normBox = Math.Max(normWidth - LyricInset, 2 * LyricFadeEdge);
+                double normBox = Math.Max(normWidth - NormalLyricInset, 2 * LyricFadeEdge);
                 NormalLyricMask.EndPoint = new Point(normBox, 0);
                 NormalLyricMaskIn.Offset = LyricFadeEdge / normBox;
                 NormalLyricMaskOut.Offset = 1 - LyricFadeEdge / normBox;
@@ -625,6 +627,7 @@ public partial class MainWindow
             BottomMusic.SetVisible(false);
         }
         _bottomMusicRect = bottomShape;
+        PlaceCompanionBass(musicWidth);
 
         // Goo отрисовывает подложки и ободки для пилюли, верхнего пузыря и нижнего острова музыки
         Body.SetShape(pill, r, shape, _returningToBottomMusic ? PlaceReturningVoice(scale) : bottomShape);

@@ -57,7 +57,15 @@ sealed class MediaService : IDisposable
     public Color[] Palette { get; private set; } = CoverPalette.Plain;
     public Color Accent => Palette[0];
     public bool IsPlaying { get; private set; }
-    public bool HasTrack => _session != null && (Title.Length > 0 || (_noTimeline && _barSearched && IsLive));
+    bool _previewTrack;
+    public bool HasTrack => _previewTrack || (_session != null && (Title.Length > 0 || (_noTimeline && _barSearched && IsLive)));
+
+    internal void SetPreviewTrack(string? title)
+    {
+        if (!App.Preview) throw new InvalidOperationException("Synthetic tracks require preview mode");
+        _title = title ?? "";
+        _previewTrack = _title.Length > 0;
+    }
     public TimeSpan Duration => _duration;
     public bool HasBarPosition => _noTimeline && _barFound;
     public bool Seekable => _noTimeline ? _barFound : _duration.TotalSeconds >= 1;

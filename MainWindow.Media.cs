@@ -237,11 +237,11 @@ public partial class MainWindow
         _spectrum.Active = IsEqVisible && _media.IsPlaying && !Settings.Economy;
         AimBass();
         UpdateTickRate();
-        if (!ShowingMusicBass || !_media.IsPlaying) AdvanceMusicBass(false, 0);
+        if ((!ShowingMusicBass && !HasCompanionBass) || !_media.IsPlaying) AdvanceMusicBass(false, 0);
         Eq.SetVisible(!Settings.GameMode && !ShowingActivityRing && !ShowingMusicBass);
         ActivityHit.SetVisible(ShowingActivityRing);
-        BubbleEq.SetVisible(!Settings.GameMode);
-        NormalEq.SetVisible(!Settings.GameMode);
+        BubbleEq.SetVisible(!Settings.GameMode && _sideMusicBass is not { IsVisible: true });
+        NormalEq.SetVisible(!Settings.GameMode && _bottomMusicBass is not { IsVisible: true });
         if (IsEqVisible) _eqLoop.Start();
         else _eqLoop.Stop();
     }
@@ -261,7 +261,12 @@ public partial class MainWindow
         bool moving = Eq.Tick(bands, level, playing, now, dt);
         AdvanceMusicBass(playing, dt);
         // The eye bars follow the spectrum even when the beat detector does not trigger a dance.
-        if (moving && _musicBass is { IsVisible: true } beat) beat.InvalidateVisual();
+        if (moving)
+        {
+            if (_musicBass is { IsVisible: true } beat) beat.InvalidateVisual();
+            if (_sideMusicBass is { IsVisible: true } side) side.InvalidateVisual();
+            if (_bottomMusicBass is { IsVisible: true } bottom) bottom.InvalidateVisual();
+        }
         if (BubbleMusicShown)
         {
             if (BubbleEq.IsVisible) moving |= BubbleEq.Tick(bands, level, playing, now, dt);

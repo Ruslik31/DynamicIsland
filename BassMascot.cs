@@ -56,6 +56,17 @@ public sealed class BassMascot : FrameworkElement
     internal bool CompactMusic { get; init; }
     internal bool PeeksAboveRim { get; init; }
     internal bool ControlledPose { get; init; }
+    double _faceScale = 1;
+    internal double FaceScale
+    {
+        get => _faceScale;
+        set
+        {
+            if (_faceScale == value) return;
+            _faceScale = value;
+            InvalidateVisual();
+        }
+    }
     Brush? _tint;
     internal Brush? Tint
     {
@@ -231,7 +242,7 @@ public sealed class BassMascot : FrameworkElement
             double size = (ControlledPose ? 1 - .05 * music : PeeksAboveRim ? 1.12 : 1) - .19 * clock * (1 - pull.Stack) + .3 * pull.Zoom;
             dc.PushTransform(_breath);
             var face = Matrix.Identity;
-            face.Scale(size, size * (1 - .12 * nod));
+            face.Scale(size * FaceScale, size * FaceScale * (1 - .12 * nod));
             if (angle != 0) face.Rotate(angle);
             face.Translate(x, y);
             _face.Matrix = face;
