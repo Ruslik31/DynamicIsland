@@ -57,6 +57,24 @@ static class Program
         var lines = LyricsService.Parse("[00:05.25][00:09]B\n[00:02]A\n[0:60]bad\n[0:" + new string('9', 400) + "]bad");
         Check(lines.Length == 3 && lines[0].Text == "A" && lines[1].Time.TotalSeconds == 5.25, "sorted LRC with malformed timestamps");
 
+        var lyricCache = new LyricsCache<string>(2, 5, 12);
+        lyricCache.Remember("first", "a", 2, 4);
+        lyricCache.Remember("second", "b", 2, 4);
+        Check(lyricCache.Find("first") == "a", "completed lyric result is reusable");
+        lyricCache.Remember("third", "c", 2, 4);
+        Check(lyricCache.Find("first") == null && lyricCache.Find("second") == "b", "lyrics cache evicts oldest track");
+        lyricCache.Remember("long", "d", 5, 8);
+        Check(lyricCache.Find("second") == null && lyricCache.Find("third") == null && lyricCache.Find("long") == "d",
+            "lyrics cache bounds total retained lines");
+        lyricCache.Remember("costly", "e", 1, 13);
+        lyricCache.Remember("empty", "", 0, 0);
+        Check(lyricCache.Find("costly") == null && lyricCache.Find("empty") == null, "oversize and empty lyrics are not cached");
+        lyricCache.Remember("long", "updated", 1, 5);
+        lyricCache.Remember("rich", "f", 1, 8);
+        Check(lyricCache.Find("long") == null && lyricCache.Find("rich") == "f", "lyrics cache bounds retained text and replacement cost");
+        lyricCache.Clear();
+        Check(lyricCache.Find("rich") == null, "lyrics cache releases retained tracks on disposal");
+
         var place = Settings.ParsePlace(["City", "Region", "-25.6", "130.1"]);
         Check(place?.Latitude == -25.6 && place.Longitude == 130.1, "locale-independent coordinates");
         Check(Settings.ParsePlace(["x", "", "NaN", "1"]) == null && Settings.ParsePlace(["x", "", "0", "181"]) == null, "invalid coordinates");

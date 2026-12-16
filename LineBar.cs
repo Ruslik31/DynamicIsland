@@ -119,6 +119,8 @@ public sealed class LineBar : FrameworkElement
     {
         _starts = starts;
         _texts = texts;
+        _columns.Clear();
+        _tipText = "";
         _columnsStale = true;
         InvalidateVisual();
     }
@@ -132,10 +134,10 @@ public sealed class LineBar : FrameworkElement
         return nearest;
     }
 
-    internal void Advance(double dt, Point? pointer, bool scrubbing, SeekHover hover, double fillVelocity, bool playing, double bass)
+    internal bool Advance(double dt, Point? pointer, bool scrubbing, SeekHover hover, double fillVelocity, bool playing, double bass)
     {
         double width = ActualWidth;
-        if (width <= 0) return;
+        if (width <= 0) return false;
 
         if (_columnsStale || width != _columnsWidth) BuildColumns(width);
         if (Solid && hover == SeekHover.Lift) hover = SeekHover.Magnifier;
@@ -157,7 +159,7 @@ public sealed class LineBar : FrameworkElement
         if (pointed != _pointed)
         {
             _pointed = pointed;
-            _ripples.Add(new Ripple(_time, x, pointed));
+            if (_hover == SeekHover.Wave) _ripples.Add(new Ripple(_time, x, pointed));
         }
         if (pointed) _lastX = x;
         _pointedColumn = pointed ? ColumnAt(x) : -1;
@@ -181,23 +183,23 @@ public sealed class LineBar : FrameworkElement
             _lastFillColumn = -1;
         }
 
+        bool moving = false;
         foreach (Column column in _columns)
         {
             column.Rise.Target = RiseFor(column, x);
-            column.Rise.Advance(dt);
-            column.Detent.Advance(dt);
+            moving |= column.Rise.Advance(dt) | column.Detent.Advance(dt);
         }
         ForgetPassedRipples(width);
 
         _scrubBlend.Target = scrubbing ? 1 : 0;
-        _scrubBlend.Advance(dt);
+        moving |= _scrubBlend.Advance(dt);
 
         double activityTarget = playing || scrubbing ? 1 : GlowPausedAlpha;
         _glowActivity += (activityTarget - _glowActivity) * (1 - Math.Exp(-dt / (playing || scrubbing ? GlowWakeSeconds : GlowSleepSeconds)));
         double bassTarget = playing ? Math.Clamp(bass, 0, 1) : 0;
         _glowBass += (bassTarget - _glowBass) * (1 - Math.Exp(-dt / (bassTarget > _glowBass ? GlowBassAttack : GlowBassRelease)));
         _glowSpeed.Target = Math.Clamp(fillVelocity / GlowSpeedScale, -1, 1);
-        _glowSpeed.Advance(dt);
+        moving |= _glowSpeed.Advance(dt);
 
         if (scrubbing && pointer is { } at)
         {
@@ -210,8 +212,7 @@ public sealed class LineBar : FrameworkElement
         {
             _bowY.Target = 0;
         }
-        _bowY.Advance(dt);
-        _bowX.Advance(dt);
+        moving |= _bowY.Advance(dt) | _bowX.Advance(dt);
 
         bool lifting = _hover == SeekHover.Lift && _pointedColumn >= 0;
         string? text = lifting ? _columns[_pointedColumn].Text : null;
@@ -223,10 +224,13 @@ public sealed class LineBar : FrameworkElement
         }
         _focus.Target = lifting ? 1 : 0;
         _tipShown.Target = text != null ? 1 : 0;
-        _focus.Advance(dt);
-        _tipShown.Advance(dt);
-        _tipX.Advance(dt);
+        moving |= _focus.Advance(dt) | _tipShown.Advance(dt) | _tipX.Advance(dt);
+        const double glowTolerance = 0.01;
+        if (Math.Abs(_glowActivity - activityTarget) <= glowTolerance) _glowActivity = activityTarget;
+        if (Math.Abs(_glowBass - bassTarget) <= glowTolerance) _glowBass = bassTarget;
         InvalidateVisual();
+        return moving || _ripples.Count > 0 ||
+            (Glow && (_glowActivity != activityTarget || _glowBass != bassTarget));
     }
 
     void BuildColumns(double width)

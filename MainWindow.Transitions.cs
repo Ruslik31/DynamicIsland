@@ -146,6 +146,7 @@ public partial class MainWindow
             if (IsCurrent(view)) return;
             view.Visibility = Visibility.Collapsed;
             view.Effect = null;
+            if (view == MediaBigView && _view != View.MediaBig) ReleasePlayerLyrics();
         };
         view.BeginAnimation(OpacityProperty, fade);
     }

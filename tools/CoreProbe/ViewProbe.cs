@@ -59,6 +59,57 @@ static class ViewProbe
                     app.Shutdown();
                     return;
                 }
+                if (Environment.GetCommandLineArgs().Contains("--seek-idle"))
+                {
+                    var player = views.Keys.Cast<object>().Single(k => k.ToString() == "MediaBig");
+                    var idle = views.Keys.Cast<object>().Single(k => k.ToString() == "Idle");
+                    var loop = (FrameLoop)type.GetField("_seekLoop", Hidden)!.GetValue(window)!;
+                    var wake = type.GetMethod("WakeSeek", Hidden)!.CreateDelegate<Action>(window);
+                    var rows = window.PlayerLyricLines.Children;
+                    morph.Invoke(window, [player]);
+                    wake();
+                    if (!loop.Running) throw new Exception("Player seek loop did not wake");
+                    var seek = window.SeekArea;
+                    var originalHitTest = seek.IsHitTestVisible;
+                    seek.IsHitTestVisible = false;
+                    await Task.Delay(3500);
+                    if (loop.Running) throw new Exception("Paused seek loop did not settle");
+                    Console.WriteLine("PASS paused seek loop releases its frame subscription");
+                    var media = type.GetField("_media", Hidden)!.GetValue(window)!;
+                    media.GetType().GetField("_duration", Hidden)!.SetValue(media, TimeSpan.FromSeconds(120));
+                    media.GetType().GetField("_position", Hidden)!.SetValue(media, TimeSpan.FromSeconds(30));
+                    type.GetMethod("RefreshSeek", Hidden)!.Invoke(window, null);
+                    if (!loop.Running) throw new Exception("Paused position change did not wake the seek loop");
+                    await Task.Delay(250);
+                    if (window.PosText.Text != "0:30") throw new Exception("Paused position did not reach the seek label");
+                    Console.WriteLine("PASS paused position changes wake rendering and refresh the seek label");
+                    seek.IsHitTestVisible = originalHitTest;
+                    var rebuild = type.GetMethod("BuildPlayerLyrics", Hidden)!;
+                    rebuild.Invoke(window, [new LyricsService.Line[] { new(TimeSpan.Zero, "A") }]);
+                    if (rows.Count != 1) throw new Exception("Lyrics probe did not create its row");
+                    morph.Invoke(window, [idle]);
+                    await Task.Delay(500);
+                    if (rows.Count != 0 || loop.Running) throw new Exception("Hidden player kept lyrics rows or seek loop");
+                    Console.WriteLine("PASS hidden player releases its lyrics rows and frame loop");
+
+                    var headset = views.Keys.Cast<object>().Single(k => k.ToString() == "Headset");
+                    var gadget = window.HeadsetGadget;
+                    var frames = typeof(Gadget).GetField("_frames", Hidden)!;
+                    for (int i = 0; i < 2; i++)
+                    {
+                        morph.Invoke(window, [headset]);
+                        gadget.Play(Gadget.Model.Earbuds, false, TimeSpan.Zero, TimeSpan.FromSeconds(3));
+                        await Task.Delay(300);
+                        if (((Array)frames.GetValue(gadget)!).Length == 0) throw new Exception("Headset animation has no frames");
+                        morph.Invoke(window, [idle]);
+                        await Task.Delay(500);
+                        if (((Array)frames.GetValue(gadget)!).Length != 0) throw new Exception("Hidden headset held its decoded frames");
+                    }
+                    Console.WriteLine("PASS headset animation releases and reloads frames on two openings");
+                    finished = true;
+                    app.Shutdown();
+                    return;
+                }
                 if (Environment.GetCommandLineArgs().Contains("--frames"))
                 {
                     var small = views.Keys.Cast<object>().Single(k => k.ToString() == "Voice");

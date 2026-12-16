@@ -210,6 +210,9 @@ public partial class MainWindow : Window
         _glass = new Glass(this);
         _eqLoop = new FrameLoop(AdvanceEq, EqFrameSeconds);
         _seekLoop = new FrameLoop(AdvanceSeek);
+        SeekArea.MouseEnter += (_, _) => WakeSeek();
+        SeekArea.MouseLeave += (_, _) => WakeSeek();
+        SeekArea.SizeChanged += (_, _) => WakeSeek();
         _partLoop = new FrameLoop(AdvanceLyricParting);
         _transientTimeout = new DelayedAction(EndTransient);
         _collapseTimeout = new DelayedAction(Collapse);

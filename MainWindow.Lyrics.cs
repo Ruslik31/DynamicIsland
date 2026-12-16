@@ -94,7 +94,11 @@ public partial class MainWindow
 
     void UpdateLyric(bool snap = false)
     {
-        if (_view == View.MediaBig) UpdatePlayerLyrics(snap);
+        if (_view == View.MediaBig)
+        {
+            UpdatePlayerLyrics(snap);
+            RefreshSeek();
+        }
         bool hasNormalMusic = _returningToBottomMusic || (WantsMusicBubble() && _normalTransition.Value > 0.05);
         if (_view != View.Media && !hasNormalMusic) return;
 
@@ -378,6 +382,17 @@ public partial class MainWindow
         _playerIndex = -1;
         BuildPlayerLyrics(_playerLines);
         if (_view == View.MediaBig) UpdatePlayerLyrics(true);
+    }
+
+    void ReleasePlayerLyrics()
+    {
+        PlayerLyricLines.Children.Clear();
+        _playerRows = [];
+        _playerLines = _seekLinesFrom = [];
+        _playerIndex = -1;
+        _playerScrolling = false;
+        _playerHasLyricRoom = false;
+        SeekLines.SetLines([], []);
     }
 
     void BuildPlayerLyrics(LyricsService.Line[] lines)

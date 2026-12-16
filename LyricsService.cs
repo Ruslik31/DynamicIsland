@@ -47,6 +47,7 @@ sealed partial class LyricsService : IDisposable
     double _stretchedFor;
     bool _reworked;
     string _trackKey = "";
+    readonly LyricsCache<Candidate[][]> _cache = new(24, 12_000, 512 * 1024);
     CancellationTokenSource? _request;
 
     public void Dispose()
@@ -54,6 +55,9 @@ sealed partial class LyricsService : IDisposable
         var request = _request;
         _request = null;
         request?.Cancel();
+        _cache.Clear();
+        _found = [];
+        _stretched = None;
         IsPending = false;
     }
 
@@ -68,11 +72,20 @@ sealed partial class LyricsService : IDisposable
 
         _trackKey = key;
         _found = [];
+        _stretched = None;
         _stretchedFor = 0;
         _reworked = Reworked.IsMatch(title);
         _request?.Cancel();
+        if (title.Length > 0 && _cache.Find(key) is { } cached)
+        {
+            _found = cached;
+            IsPending = false;
+            Changed?.Invoke();
+            return;
+        }
+
         IsPending = title.Length > 0;
-        if (IsPending) _ = LoadAsync(title, artist, sources);
+        if (IsPending) _ = LoadAsync(key, title, artist, sources);
     }
 
     public Line[] LinesFor(TimeSpan duration)
@@ -119,7 +132,7 @@ sealed partial class LyricsService : IDisposable
         return Array.ConvertAll(usual.Lines, line => new Line(line.Time * ratio, line.Text));
     }
 
-    async Task LoadAsync(string title, string artist, LyricSource sources)
+    async Task LoadAsync(string key, string title, string artist, LyricSource sources)
     {
         using var request = _request = new CancellationTokenSource();
         var found = new Candidate[Sources.Length][];
@@ -133,7 +146,15 @@ sealed partial class LyricsService : IDisposable
         {
             if (ReferenceEquals(_request, request)) _request = null;
         }
-        if (request.IsCancellationRequested) return;
+        if (request.IsCancellationRequested || key != _trackKey) return;
+
+        long lines = 0, characters = 0;
+        foreach (var candidate in found.SelectMany(set => set))
+        {
+            lines += candidate.Lines.Length;
+            foreach (var line in candidate.Lines) characters += line.Text.Length;
+        }
+        _cache.Remember(key, found, lines, characters);
         IsPending = false;
         Changed?.Invoke();
 
@@ -145,6 +166,7 @@ sealed partial class LyricsService : IDisposable
             catch (Exception) { return; } // A single unavailable catalogue must not hide other results.
             if (token.IsCancellationRequested || found[rank].Length == 0) return;
             _found = found;
+            _stretched = None;
             _stretchedFor = 0;
             Changed?.Invoke();
         }
