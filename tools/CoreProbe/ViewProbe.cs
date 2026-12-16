@@ -184,6 +184,13 @@ static class ViewProbe
                     app.Shutdown();
                     return;
                 }
+                if (Environment.GetCommandLineArgs().Contains("--karaoke"))
+                {
+                    await KaraokeProbe.Run(window, views, morph, voice.GetType());
+                    finished = true;
+                    app.Shutdown();
+                    return;
+                }
                 if (Environment.GetCommandLineArgs().Contains("--frames"))
                 {
                     var small = views.Keys.Cast<object>().Single(k => k.ToString() == "Voice");

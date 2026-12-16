@@ -22,6 +22,15 @@ public partial class MainWindow
 
         switch (key)
         {
+            case View.Karaoke:
+                var karaoke = (KaraokeView)page;
+                karaoke.Back += () => ShowPanel(Panel.Player);
+                karaoke.Seek += at =>
+                {
+                    if (_media.Seekable && _media.Duration > TimeSpan.Zero)
+                        _media.Seek(Math.Clamp(at / _media.Duration, 0, 1));
+                };
+                break;
             case View.Settings:
                 SyncSettingsSwitches(false);
                 SyncUpdateBadge(CurrentUpdateSnapshot());

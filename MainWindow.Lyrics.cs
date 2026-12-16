@@ -92,8 +92,27 @@ public partial class MainWindow
         return index;
     }
 
+    void Karaoke_Click(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (_view != View.MediaBig || _playerLines.Length == 0) return;
+        e.Handled = true;
+        _pressed = false;
+        ShowPanel(Panel.Karaoke);
+    }
+
+    void UpdateKaraoke()
+    {
+        if (_views[View.Karaoke] is not KaraokeView page) return;
+        var lines = _lyrics.LinesFor(_media.Duration);
+        TimeSpan at = LyricTime;
+        page.Update(_media.Name, _media.Seekable && _media.Duration > TimeSpan.Zero, _lyrics.IsPending,
+            _media.Duration, at, LineAt(lines, at), lines);
+        if (_media.IsPlaying && !SeekIsConcealed && lines.Length > 0) _seekLoop.Start();
+    }
+
     void UpdateLyric(bool snap = false)
     {
+        if (_view == View.Karaoke) UpdateKaraoke();
         if (_view == View.MediaBig)
         {
             UpdatePlayerLyrics(snap);
@@ -259,6 +278,7 @@ public partial class MainWindow
             snap = true;
         }
 
+        PlayerLyricBox.IsHitTestVisible = lines.Length > 0;
         bool room = lines.Length > 0 || (_playerHasLyricRoom && _lyrics.IsPending);
         if (room != _playerHasLyricRoom)
         {
@@ -388,6 +408,7 @@ public partial class MainWindow
     {
         PlayerLyricLines.Children.Clear();
         _playerRows = [];
+        PlayerLyricBox.IsHitTestVisible = false;
         _playerLines = _seekLinesFrom = [];
         _playerIndex = -1;
         _playerScrolling = false;

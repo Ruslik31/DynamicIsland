@@ -18,14 +18,14 @@ public partial class MainWindow : Window
         Idle, Media, Timer, Record, Volume, Charge, Headset, Focus, Toast, Notice, MediaBig, IdleBig, TimerBig, TimerSet, RecordBig, RecordSet,
         Menu, Settings, Look, Shelf, Weather, Place, Qr, Update, Lyrics, Loading,
         Voice, VoiceBig, Message, Discord, DiscordVoice, DiscordMessages,
-        Activities,
+        Activities, Karaoke,
     }
 
     enum Panel
     {
         None, Player, Timer, TimerSet, Record, Menu, Settings, Look, Shelf, Weather, Place, Qr, Update, Lyrics,
         Voice, Discord, DiscordVoice, DiscordMessages,
-        Activities,
+        Activities, Karaoke,
     }
 
     readonly record struct PillShape(double Width, double Height, double Radius);
@@ -42,6 +42,7 @@ public partial class MainWindow : Window
         [View.Focus] = new(236, 34, 17),
         [View.Toast] = new(340, 68, 30),
         [View.Notice] = new(320, 64, 29),
+        [View.Karaoke] = new(380, 400, 36),
         [View.MediaBig] = new(380, PlayerHeight, 40),
         [View.IdleBig] = new(320, 124, 38),
         [View.TimerBig] = new(330, 92, 40),
@@ -561,6 +562,7 @@ public partial class MainWindow : Window
             Panel.TimerSet => View.TimerSet,
             Panel.Record => _obs.Recording ? View.RecordBig : View.RecordSet,
             Panel.Timer when _countdown.IsActive => View.TimerBig,
+            Panel.Karaoke => _media.HasTrack ? View.Karaoke : View.IdleBig,
             Panel.Timer or Panel.Player => MusicOn ? View.MediaBig : ShowsVoice ? View.VoiceBig : View.IdleBig,
             _ => _transientView ?? (_updater.IsUpdating ? View.Loading
                 : ShowsVoice ? View.Voice : IsMediaActive ? View.Media : _obs.Recording ? View.Record : _countdown.IsActive ? View.Timer : View.Idle),
@@ -631,6 +633,7 @@ public partial class MainWindow : Window
         FrameworkElement next = EnsureView(target);
         _view = target;
         if (previous == View.Activities || target == View.Activities) SyncActivityReader();
+        if (target == View.Karaoke) UpdateKaraoke();
         if (target == View.MediaBig) UpdatePlayerLyrics(true);
         else ShowLyricsPlaceholder(false);
 
@@ -694,7 +697,7 @@ public partial class MainWindow : Window
         IsPageOf(from, to) ? 1 : IsPageOf(to, from) ? -1 : 0;
 
     static bool IsPageOf(View parent, View page) =>
-        parent == View.Menu && MenuPages.Contains(page) || parent == View.Settings && SettingsPages.Contains(page)
+        parent == View.MediaBig && page == View.Karaoke || parent == View.Menu && MenuPages.Contains(page) || parent == View.Settings && SettingsPages.Contains(page)
         || parent == View.Weather && WeatherPages.Contains(page) || parent == View.Discord && DiscordPages.Contains(page);
 
     PillShape ShapeOf(View view) => view switch
@@ -758,7 +761,7 @@ public partial class MainWindow : Window
 
     void Collapse()
     {
-        if (_hovered || _pickingFiles || IsTyping) return;
+        if (_hovered || _pickingFiles || IsTyping || _view == View.Karaoke) return;
         if (_clock.Elapsed.TotalSeconds < _shrinkGraceUntil)
         {
             _collapseTimeout.Start(TimeSpan.FromSeconds(_shrinkGraceUntil - _clock.Elapsed.TotalSeconds));

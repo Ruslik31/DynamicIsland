@@ -48,7 +48,7 @@ public partial class MainWindow
     bool BubbleMusicShown => (_bubbleMusic.Target > 0 && _bubbleSplit.Target > 0) || _normalTransition.Target > 0;
 
     /// <summary>Во время звонка играющая музыка висит пузырём рядом с островом.</summary>
-    bool WantsMusicBubble() => ShowsVoice && IsMediaActive && Settings.DiscordMusicBubble && _view != View.Media && _view != View.MediaBig && _panel != Panel.Player;
+    bool WantsMusicBubble() => ShowsVoice && IsMediaActive && Settings.DiscordMusicBubble && _view != View.Media && _view != View.MediaBig && _view != View.Karaoke && _panel is not (Panel.Player or Panel.Karaoke);
 
     void OnMediaChanged()
     {

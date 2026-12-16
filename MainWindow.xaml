@@ -513,6 +513,9 @@
 
             <Grid x:Name="Host">
                 <Grid.Resources>
+                    <DataTemplate x:Key="LazyKaraoke">
+                        <local:KaraokeView Width="380" Height="400" HorizontalAlignment="Center" VerticalAlignment="Top"/>
+                    </DataTemplate>
                     <DataTemplate x:Key="LazySettings">
                         <Grid x:Name="SettingsView" Width="320" Height="495" HorizontalAlignment="Center" VerticalAlignment="Top">
                             <local:RowList Margin="10,8,10,0">
@@ -1094,7 +1097,7 @@
                         </StackPanel>
                     </Grid>
 
-                    <Canvas x:Name="PlayerLyricBox" Width="340" Height="70" Margin="0,92,0,0" Opacity="0"
+                    <Canvas x:Name="PlayerLyricBox" Cursor="Hand" MouseLeftButtonUp="Karaoke_Click" AutomationProperties.HelpText="Караоке" Width="340" Height="70" Margin="0,92,0,0" Opacity="0"
                             HorizontalAlignment="Center" VerticalAlignment="Top"
                             Background="Transparent" ClipToBounds="True" IsHitTestVisible="False">
                         <Canvas.OpacityMask>

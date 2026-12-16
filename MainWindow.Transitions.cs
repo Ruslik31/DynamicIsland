@@ -147,6 +147,7 @@ public partial class MainWindow
             view.Visibility = Visibility.Collapsed;
             view.Effect = null;
             if (view == MediaBigView && _view != View.MediaBig) ReleasePlayerLyrics();
+            if (view is KaraokeView karaoke) karaoke.ReleaseRows();
         };
         view.BeginAnimation(OpacityProperty, fade);
     }

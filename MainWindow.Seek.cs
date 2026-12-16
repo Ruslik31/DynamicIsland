@@ -54,6 +54,12 @@ public partial class MainWindow
 
     bool AdvanceSeek(double dt)
     {
+        if (_view == View.Karaoke && !_scrubbing)
+        {
+            if (SeekIsConcealed || !_media.IsPlaying || _views[View.Karaoke] is not KaraokeView page) return false;
+            page.Fill(LyricTime);
+            return page.HasLines;
+        }
         if ((_view != View.MediaBig || SeekIsConcealed) && !_scrubbing)
         {
             SeekScale.ScaleX = SeekScale.ScaleY = 1;
