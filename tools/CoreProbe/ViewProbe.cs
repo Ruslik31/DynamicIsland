@@ -12,6 +12,20 @@ static class ViewProbe
 {
     const BindingFlags Hidden = BindingFlags.Instance | BindingFlags.NonPublic;
 
+    static bool DrawsMascot(BassMascot mascot)
+    {
+        int width = (int)Math.Ceiling(mascot.ActualWidth), height = (int)Math.Ceiling(mascot.ActualHeight);
+        if (width <= 0 || height <= 0) return false;
+        var image = new System.Windows.Media.Imaging.RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+        var tile = new DrawingVisual();
+        using (var ctx = tile.RenderOpen())
+            ctx.DrawRectangle(new VisualBrush(mascot) { Stretch = Stretch.Fill }, null, new Rect(0, 0, width, height));
+        image.Render(tile);
+        byte[] pixels = new byte[width * height * 4];
+        image.CopyPixels(pixels, width * 4, 0);
+        return pixels.Where((value, i) => i % 4 == 3 && value > 0).Any();
+    }
+
     public static int Run()
     {
         var app = new App();
@@ -203,23 +217,59 @@ static class ViewProbe
                 }
                 if (Environment.GetCommandLineArgs().Contains("--bass-preview"))
                 {
+                    var showBass = type.GetMethod("ShowIdleBass", Hidden)!;
+                    showBass.Invoke(window, [false]); // Isolate from the account's live persisted switch without changing it.
                     if (window.IdleView.Children.OfType<BassMascot>().Any())
-                        throw new Exception("Opt-in Bass was allocated by default");
-                    type.GetMethod("ShowIdleBass", Hidden)!.Invoke(window, [true]);
+                        throw new Exception("Disabled Bass retained a visual");
+                    showBass.Invoke(window, [true]);
                     var idle = views.Keys.Cast<object>().Single(k => k.ToString() == "Idle");
                     morph.Invoke(window, [idle]);
                     await Task.Delay(350);
                     var mascot = window.IdleView.Children.OfType<BassMascot>().Single();
-                    if (!mascot.IsVisible || mascot.ActualWidth <= 0 || mascot.IsHitTestVisible)
+                    if (!mascot.IsVisible || mascot.ActualWidth <= 0 || mascot.IsHitTestVisible || !DrawsMascot(mascot))
                         throw new Exception("Mascot layout or input transparency");
-                    morph.Invoke(window, [voice]);
+                    var media = views.Keys.Cast<object>().Single(k => k.ToString() == "Media");
+                    var look = Enum.Parse(voice.GetType(), "Look");
+                    var dancing = type.GetField("_musicBass", Hidden)!;
+                    morph.Invoke(window, [media]);
+                    type.GetMethod("SyncEq", Hidden)!.Invoke(window, null);
                     await Task.Delay(350);
-                    if (mascot.IsVisible)
+                    if (dancing.GetValue(window) is not BassMascot musicBass)
+                        throw new Exception("Missing compact music Bass");
+                    bool musicPixels = DrawsMascot(musicBass);
+                    if (!musicBass.IsVisible || window.Eq.IsVisible || musicBass.IsHitTestVisible || !musicPixels)
+                        throw new Exception($"Bass not drawn in compact music: visible={musicBass.IsVisible}, eq={window.Eq.IsVisible}, hit={musicBass.IsHitTestVisible}, pixels={musicPixels}, size={musicBass.RenderSize}, pose={typeof(BassMascot).GetField("_pose", Hidden)!.GetValue(musicBass)}, parent={window.Shared.Visibility}, x={System.Windows.Controls.Canvas.GetLeft(musicBass)}, y={System.Windows.Controls.Canvas.GetTop(musicBass)}");
+                    var rows = type.GetMethod("ApplyActivityRows", Hidden)!;
+                    rows.Invoke(window, [new LiveTask[] { new("7-Zip", "Synthetic archive", "45%", 45) }]);
+                    if (musicBass.IsVisible || !window.ActivityHit.IsVisible)
+                        throw new Exception("Bass obscured the active operation badge");
+                    rows.Invoke(window, [Array.Empty<LiveTask>()]);
+                    if (!musicBass.IsVisible || window.ActivityHit.IsVisible)
+                        throw new Exception("Bass did not return after the operation finished");
+                    var rhythm = new BassRhythm();
+                    rhythm.Advance(.80, .02);
+                    if (rhythm.Advance(.85, .02).Nod <= 0)
+                        throw new Exception("Synthetic bass beat did not create an animation");
+                    morph.Invoke(window, [look]);
+                    await Task.Delay(350);
+                    var lookPage = (FrameworkElement)views[look]!;
+                    var settingsSlot = (System.Windows.Controls.Panel)lookPage.FindName("BassPreviewSlot");
+                    if (settingsSlot.Children.OfType<System.Windows.Controls.Viewbox>().SingleOrDefault()?.Child is not BassMascot { IsVisible: true } ||
+                        musicBass.IsVisible)
+                        throw new Exception("Enabled Bass did not show a preview by its setting");
+                    if (!DrawsMascot((BassMascot)settingsSlot.Children.OfType<System.Windows.Controls.Viewbox>().Single().Child))
+                        throw new Exception("The Bass settings preview is blank");
+                    morph.Invoke(window, [voice]);
+                    type.GetMethod("SyncEq", Hidden)!.Invoke(window, null);
+                    await Task.Delay(350);
+                    if (mascot.IsVisible || musicBass.IsVisible)
                         throw new Exception("Mascot interfered with voice layout");
                     type.GetMethod("ShowIdleBass", Hidden)!.Invoke(window, [false]);
                     if (window.IdleView.Children.OfType<BassMascot>().Any() || window.IdleClock.Margin != new Thickness(0))
                         throw new Exception("Disabling did not restore original clock");
-                    Console.WriteLine("PASS Bass opt-in, compact layout, voice isolation and clock restoration");
+                    if (dancing.GetValue(window) != null || settingsSlot.Children.Count != 0)
+                        throw new Exception("Disabling did not remove the other Bass visuals");
+                    Console.WriteLine("PASS Bass appears in compact music and in settings, stays out of voice and restores the clock");
                     finished = true;
                     app.Shutdown();
                     return;

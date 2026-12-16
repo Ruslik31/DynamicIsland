@@ -871,10 +871,13 @@
                                                 <local:Toggle x:Name="GlassSwitch" Style="{StaticResource RowSwitch}"/>
                                             </Grid>
                                         </Button>
-                                        <Button Style="{StaticResource RowButton}" Click="Bass_Click">
+                                        <Button Style="{StaticResource RowButton}" Click="Bass_Click"
+                                                AutomationProperties.HelpText="Виден в свернутом острове в покое и под музыку; автоскрытие сохраняется.">
                                             <Grid>
                                                 <local:Icon Style="{StaticResource RowIcon}" Kind="Sparkle"/>
                                                 <TextBlock Style="{StaticResource RowLabel}" Text="Маскот Bass"/>
+                                                <Grid x:Name="BassPreviewSlot" Width="37" Height="22" HorizontalAlignment="Right"
+                                                      VerticalAlignment="Center" Margin="0,0,49,0" IsHitTestVisible="False"/>
                                                 <local:Toggle x:Name="BassSwitch" Style="{StaticResource RowSwitch}"/>
                                             </Grid>
                                         </Button>

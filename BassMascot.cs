@@ -49,7 +49,20 @@ public sealed class BassMascot : FrameworkElement
     BassRhythm.Frame _dance;
     readonly TranslateTransform _breath = new(), _origin = new(), _heart = new();
     readonly MatrixTransform _face = new(), _leftEar = new(), _rightEar = new();
-    bool _activity;
+    bool _activity, _playbackActive;
+    internal bool CompactMusic { get; init; }
+    internal bool AnimateExpressions { get; init; } = true;
+    internal bool PlaybackActive
+    {
+        get => _playbackActive;
+        set
+        {
+            if (_playbackActive == value) return;
+            _playbackActive = value;
+            PaintExpression(0);
+        }
+    }
+
     internal Equalizer? Meter { get; set; }
     internal static Func<bool> AllowMotion { get; set; } = () => true;
     static bool AnimationsAllowed => SystemParameters.ClientAreaAnimation && AllowMotion();
@@ -83,7 +96,7 @@ public sealed class BassMascot : FrameworkElement
         };
         IsVisibleChanged += (_, _) =>
         {
-            if (IsVisible && IsLoaded)
+            if (AnimateExpressions && IsVisible && IsLoaded)
             {
                 _idleClock.Restart();
                 _idleNext = 4;
@@ -97,7 +110,7 @@ public sealed class BassMascot : FrameworkElement
         };
         Loaded += (_, _) =>
         {
-            if (!IsVisible || _idleReady) return;
+            if (!AnimateExpressions || !IsVisible || _idleReady) return;
             _idleClock.Restart();
             _idleReady = true;
             PaintExpression(0);
@@ -120,14 +133,15 @@ public sealed class BassMascot : FrameworkElement
         double now = _idleClock.Elapsed.TotalSeconds;
         bool active = _idleReady && AnimationsAllowed;
         var gesture = active ? _idleGesture.At(now) : default;
-        Place(new(new Rect(0, 0, ActualWidth, Math.Min(ActualHeight, 34)), 0, 0, 0, 0,
-            active && now >= 25 ? 1 : 0, 0, 0, Gesture: gesture));
+        bool asleep = CompactMusic ? !PlaybackActive : active && now >= 25;
+        Place(new(new Rect(0, 4, ActualWidth, Math.Max(0, Math.Min(ActualHeight, 34) - 4)), 5,
+            CompactMusic ? 1 : 0, 0, 0, asleep ? 1 : 0, 0, 0, Gesture: gesture));
         return active && now < _idleGesture.Start + _idleGesture.Duration;
     }
 
     void Breathe()
     {
-        bool sleeping = IsVisible && !Activity && AnimationsAllowed && _pose.Sleep > .95;
+        bool sleeping = AnimateExpressions && IsVisible && !Activity && AnimationsAllowed && _pose.Sleep > .95;
         if (sleeping == _breath.HasAnimatedProperties) return;
         _breath.BeginAnimation(TranslateTransform.YProperty, sleeping ? new DoubleAnimation(0, -1.05, Motion.Ms(1850))
         {

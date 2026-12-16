@@ -43,6 +43,7 @@ public partial class MainWindow
         if (setting == nameof(Settings.Mode))
         {
             SyncActivityReader();
+            SyncBass();
             SyncBackdrop();
             SyncGlass(true);
             UpdatePointerLyric();

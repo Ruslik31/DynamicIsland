@@ -233,7 +233,8 @@ public partial class MainWindow
     void SyncEq()
     {
         _spectrum.Active = IsEqVisible && _media.IsPlaying && !Settings.Economy;
-        Eq.SetVisible(!Settings.GameMode && !ShowingActivityRing);
+        SyncMusicBass();
+        Eq.SetVisible(!Settings.GameMode && !ShowingActivityRing && !ShowingMusicBass);
         ActivityHit.SetVisible(ShowingActivityRing);
         BubbleEq.SetVisible(!Settings.GameMode);
         NormalEq.SetVisible(!Settings.GameMode);
@@ -254,6 +255,7 @@ public partial class MainWindow
         }
 
         bool moving = Eq.Tick(bands, level, playing, now, dt);
+        AdvanceMusicBass(playing, dt);
         if (BubbleMusicShown)
         {
             if (BubbleEq.IsVisible) moving |= BubbleEq.Tick(bands, level, playing, now, dt);
@@ -353,6 +355,7 @@ public partial class MainWindow
         EqMove.Y = _barsCenterY.Value - eqH / 2;
         ActivityMove.X = EqMove.X + (eqW - ActivityHit.Width) / 2;
         ActivityMove.Y = _barsCenterY.Value - ActivityHit.Height / 2;
+        PlaceMusicBass(eqW);
     }
 
     void Play_Click(object sender, RoutedEventArgs e) => _media.TogglePlay();
