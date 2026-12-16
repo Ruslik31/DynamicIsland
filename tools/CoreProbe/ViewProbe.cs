@@ -28,7 +28,9 @@ static class ViewProbe
         return pixels.Where((value, i) => i % 4 == 3 && value >= 18).Any();
     }
 
-    static bool RendersBlueEarsAboveRim(MainWindow window, Rect silhouette, Rect pill)
+    enum RimTint { Warm, Green, Blue }
+
+    static bool RendersTintedEarsAboveRim(MainWindow window, Rect silhouette, Rect pill, RimTint expected)
     {
         var toWindow = window.Island.TransformToAncestor(window);
         Rect ears = toWindow.TransformBounds(new Rect(silhouette.Left, silhouette.Top, silhouette.Width, pill.Top - silhouette.Top));
@@ -42,11 +44,32 @@ static class ViewProbe
         bool left = false, right = false;
         for (int i = 0; i < pixels.Length; i += 4)
         {
-            if (pixels[i + 3] < 30 || pixels[i] < pixels[i + 2] + 24) continue;
+            int tint = expected switch
+            {
+                RimTint.Warm => pixels[i + 2] - pixels[i],
+                RimTint.Green => pixels[i + 1] - pixels[i + 2],
+                _ => pixels[i] - pixels[i + 2]
+            };
+            if (pixels[i + 3] < 30 || tint < 24) continue;
             if (i / 4 % w < w / 2) left = true;
             else right = true;
         }
         return left && right;
+    }
+
+    static System.Windows.Media.Imaging.BitmapSource AvatarBitmap(Color a, Color b)
+    {
+        const int size = 24;
+        byte[] pixels = new byte[size * size * 4];
+        for (int i = 0; i < pixels.Length; i += 4)
+        {
+            Color c = i / 4 % size < size / 2 ? a : b;
+            pixels[i] = c.B;
+            pixels[i + 1] = c.G;
+            pixels[i + 2] = c.R;
+            pixels[i + 3] = 255;
+        }
+        return System.Windows.Media.Imaging.BitmapSource.Create(size, size, 96, 96, PixelFormats.Bgra32, null, pixels, size * 4);
     }
 
     public static int Run()
@@ -280,13 +303,17 @@ static class ViewProbe
                     var nativeRegion = ((int L, int T, int R, int B, int Rad)[])type.GetField("_region", Hidden)!.GetValue(window)!;
                     if (!nativeRegion.Any(r => r.L < earRow.X * dpi && r.R > earRow.X * dpi && r.T < earRow.Y * dpi && r.B > earRow.Y * dpi))
                         throw new Exception("Music Bass ears are outside the native window region");
-                    if (!RendersBlueEarsAboveRim(window, silhouette, pillRect))
-                        throw new Exception("WPF clipped the blue ear pixels above the rim");
+                    var musicAccent = window.Eq.Fill;
+                    musicAccent.BeginAnimation(SolidColorBrush.ColorProperty, null);
+                    musicAccent.Color = Colors.OrangeRed;
+                    if (!RendersTintedEarsAboveRim(window, silhouette, pillRect, RimTint.Warm))
+                        throw new Exception("Paused Bass ears do not show the warm accent above the rim");
                     musicBass.PlaybackActive = true;
                     musicBass.Dance(new BassRhythm.Frame(.4, .4));
                     var dancingInk = musicBass.TransformToAncestor(window.Island).TransformBounds(MascotInk(musicBass));
-                    if (!RendersBlueEarsAboveRim(window, dancingInk, pillRect))
-                        throw new Exception("Music playback lost the blue ears above the rim");
+                    musicAccent.Color = Colors.SpringGreen;
+                    if (!RendersTintedEarsAboveRim(window, dancingInk, pillRect, RimTint.Green))
+                        throw new Exception("Playing Bass ears did not update to the green accent above the rim");
                     musicBass.Dance(default);
                     musicBass.PlaybackActive = false;
                     topGap.Snap(0);
@@ -302,7 +329,7 @@ static class ViewProbe
                         throw new Exception("Compact music rescaled Bass or did not reserve the lyrics gap");
                     if (!musicBass.IsVisible || window.Eq.IsVisible || musicBass.IsHitTestVisible || !musicPixels)
                         throw new Exception($"Bass not drawn in compact music: visible={musicBass.IsVisible}, eq={window.Eq.IsVisible}, hit={musicBass.IsHitTestVisible}, pixels={musicPixels}, size={musicBass.RenderSize}, pose={typeof(BassMascot).GetField("_pose", Hidden)!.GetValue(musicBass)}, parent={window.Shared.Visibility}, x={System.Windows.Controls.Canvas.GetLeft(musicBass)}, y={System.Windows.Controls.Canvas.GetTop(musicBass)}");
-                    Console.WriteLine("PASS both blue ears render above the native music rim when paused and playing; zero gap tucks them in");
+                    Console.WriteLine("PASS both ears follow changing music accents above the rim; zero gap tucks them in");
                     var rows = type.GetMethod("ApplyActivityRows", Hidden)!;
                     rows.Invoke(window, [new LiveTask[] { new("7-Zip", "Synthetic archive", "45%", 45) }]);
                     if (musicBass.IsVisible || !window.ActivityHit.IsVisible)
@@ -345,7 +372,7 @@ static class ViewProbe
                     if (window.VoiceBassSlot.IsVisible) throw new Exception("Discord Bass is visible while disabled");
                     discordBass.Invoke(window, [true]);
                     await Task.Delay(550);
-                    var callBass = window.VoiceBassSlot.Children.OfType<BassMascot>().Single();
+                    var callBass = window.BassLayer.Children.OfType<BassMascot>().Single();
                     var avatarBounds = window.VoiceAvatars.TransformToAncestor(window.VoiceView).TransformBounds(
                         new Rect(window.VoiceAvatars.RenderSize));
                     var bassBounds = window.VoiceBassSlot.TransformToAncestor(window.VoiceView).TransformBounds(
@@ -354,15 +381,50 @@ static class ViewProbe
                         window.VoiceView.Width < plainWidth + 65 || window.VoiceAvatars.Children.Count != avatars ||
                         avatarBounds.Right > bassBounds.Left)
                         throw new Exception("Discord Bass overlaps or replaces call avatars");
-                    morph.Invoke(window, [voice]);
-                    await Task.Delay(350);
-                    if (!window.VoiceBigBassSlot.IsVisible || window.VoiceChannelName.MaxWidth != 220 ||
-                        window.VoiceBigBassSlot.Children.OfType<BassMascot>().Single().IsHitTestVisible)
+                    var darkAvatar = AvatarBitmap(Color.FromRgb(16, 8, 24), Color.FromRgb(27, 24, 34));
+                    var brightAvatar = AvatarBitmap(Colors.SpringGreen, Colors.LimeGreen);
+                    var avatarGradient = typeof(CoverPalette).GetMethod("AvatarGradient", BindingFlags.Static | BindingFlags.NonPublic)
+                        ?? throw new Exception("Discord Bass has no avatar gradient");
+                    var dark = (LinearGradientBrush)avatarGradient.Invoke(null, [darkAvatar])!;
+                    var bright = (LinearGradientBrush)avatarGradient.Invoke(null, [brightAvatar])!;
+                    if (!dark.GradientStops.All(s => s.Color.B > s.Color.R) ||
+                        !bright.GradientStops.All(s => s.Color.G > s.Color.R) ||
+                        bright.GradientStops.Select(s => s.Color).Distinct().Count() < 2)
+                        throw new Exception("Bright avatar and dark fallback did not produce different usable gradients");
+                    var avatarSetter = type.GetMethod("ApplyDiscordBassAvatar", Hidden)
+                        ?? throw new Exception("Discord Bass avatar gradient is not wired to the call mascot");
+                    avatarSetter.Invoke(window, [brightAvatar]);
+                    foreach (var mode in new[] { voiceCompact, voice })
+                    {
+                        morph.Invoke(window, [mode]);
+                        await Task.Delay(550);
+                        topGap.Snap(8);
+                        applyShape.Invoke(window, null);
+                        window.UpdateLayout();
+                        applyShape.Invoke(window, null);
+                        var layer = window.Island.Children.OfType<System.Windows.Controls.Canvas>()
+                            .FirstOrDefault(c => c.Children.OfType<BassMascot>().Any(b => b.IsVisible));
+                        var liveBass = layer?.Children.OfType<BassMascot>().Single(b => b.IsVisible);
+                        if (liveBass is null || liveBass.IsHitTestVisible)
+                            throw new Exception($"Missing unclipped Bass layer for {mode}");
+                        var callInk = liveBass.TransformToAncestor(window.Island).TransformBounds(MascotInk(liveBass));
+                        var callRim = (Rect)type.GetField("_pillRect", Hidden)!.GetValue(window)!;
+                        if (callInk.Top >= callRim.Top - 3 || !RendersTintedEarsAboveRim(window, callInk, callRim, RimTint.Green))
+                            throw new Exception($"Avatar-tinted ears do not peek above the rim in {mode}");
+                    }
+                    if (window.VoiceChannelName.MaxWidth != 220 ||
+                        window.BassLayer.Children.OfType<BassMascot>().Single().IsHitTestVisible)
                         throw new Exception("Expanded call does not leave a separate Bass slot");
+                    avatarSetter.Invoke(window, [darkAvatar]);
+                    var expandedBass = window.BassLayer.Children.OfType<BassMascot>().Single();
+                    var fallbackInk = expandedBass.TransformToAncestor(window.Island).TransformBounds(MascotInk(expandedBass));
+                    if (!RendersTintedEarsAboveRim(window, fallbackInk,
+                        (Rect)type.GetField("_pillRect", Hidden)!.GetValue(window)!, RimTint.Blue))
+                        throw new Exception("Dark avatar did not render the blue fallback");
                     discordBass.Invoke(window, [false]);
-                    if (window.VoiceBigBassSlot.IsVisible || window.VoiceChannelName.MaxWidth != 290)
+                    if (window.VoiceChannelName.MaxWidth != 290 || window.BassLayer.Children.Count != 0)
                         throw new Exception("Disabling Discord Bass did not restore the call header");
-                    Console.WriteLine("PASS independent Discord switch reserves space without changing avatars and call controls");
+                    Console.WriteLine("PASS Discord Bass peeks over both call layouts with avatar tint and a blue fallback for dark avatars");
                     finished = true;
                     app.Shutdown();
                     return;

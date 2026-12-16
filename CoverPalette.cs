@@ -32,11 +32,60 @@ static class CoverPalette
 
     public static Color[] Around(Color color) => [color, RotateHue(color, NeighborDegrees), RotateHue(color, -NeighborDegrees)];
 
+    static readonly LinearGradientBrush BlueAvatarGradient = Gradient(
+        Color.FromRgb(193, 231, 255), Color.FromRgb(93, 171, 249));
+
+    internal static LinearGradientBrush AvatarGradient(BitmapSource? source)
+    {
+        if (source is null) return BlueAvatarGradient;
+        try
+        {
+            byte[] pixels = Pixels(source);
+            int visible = 0, lightBytes = 0;
+            for (int i = 0; i < pixels.Length; i += 4)
+            {
+                if (pixels[i + 3] < 128) continue;
+                visible++;
+                // Check contrast before the normal palette extractor lifts its highlights.
+                double lightness = .2126 * pixels[i + 2] + .7152 * pixels[i + 1] + .0722 * pixels[i];
+                if (lightness < 68) continue;
+                pixels.AsSpan(i, 4).CopyTo(pixels.AsSpan(lightBytes, 4));
+                lightBytes += 4;
+            }
+
+            // Ignore tiny light details against an otherwise dark profile picture.
+            if (lightBytes == 0 || lightBytes / 4.0 < visible * .20) return BlueAvatarGradient;
+            Color[] colors = Extract(pixels.AsSpan(0, lightBytes));
+            Color first = colors[0];
+            Color second = colors.FirstOrDefault(c => Distance(first, c) >= 24);
+            if (second.A == 0)
+                second = Color.FromRgb((byte)(first.R * .82), (byte)(first.G * .82), (byte)(first.B * .82));
+            return Gradient(first, second);
+        }
+        catch
+        {
+            return BlueAvatarGradient;
+        }
+    }
+
+    static LinearGradientBrush Gradient(Color light, Color deep)
+    {
+        var brush = new LinearGradientBrush(light, deep, 125);
+        brush.Freeze();
+        return brush;
+    }
+
     static Color[] Extract(BitmapSource source)
+    {
+        try { return Extract(Pixels(source)); }
+        catch { return Plain; }
+    }
+
+    static Color[] Extract(ReadOnlySpan<byte> pixels)
     {
         try
         {
-            double[,] sums = WeighHues(Pixels(source));
+            double[,] sums = WeighHues(pixels);
             Color? Mean(int row) => Lift(sums[row, 0] / sums[row, 3], sums[row, 1] / sums[row, 3], sums[row, 2] / sums[row, 3]);
 
             if (Mean(HueSlices) is not { } accent) return Plain;
@@ -68,7 +117,7 @@ static class CoverPalette
         return px;
     }
 
-    static double[,] WeighHues(byte[] px)
+    static double[,] WeighHues(ReadOnlySpan<byte> px)
     {
         var sums = new double[HueSlices + 1, 4];
         for (int i = 0; i < px.Length; i += 4)

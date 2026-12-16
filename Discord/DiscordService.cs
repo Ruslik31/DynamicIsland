@@ -94,7 +94,19 @@ sealed class DiscordService : IDisposable
 
     public bool Started { get; private set; }
 
-    public DiscordUser? Me { get; private set; }
+    DiscordUser? _me;
+    public DiscordUser? Me
+    {
+        get => _me;
+        private set
+        {
+            if (_me == value) return;
+            _me = value;
+            ProfileChanged?.Invoke();
+        }
+    }
+
+    internal event Action? ProfileChanged;
 
     public VoiceState Voice { get; private set; } = NoCall;
 

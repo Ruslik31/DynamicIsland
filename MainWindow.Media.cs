@@ -355,7 +355,7 @@ public partial class MainWindow
         EqMove.Y = _barsCenterY.Value - eqH / 2;
         ActivityMove.X = EqMove.X + (eqW - ActivityHit.Width) / 2;
         ActivityMove.Y = _barsCenterY.Value - ActivityHit.Height / 2;
-        PlaceMusicBass(pill);
+
     }
 
     void Play_Click(object sender, RoutedEventArgs e) => _media.TogglePlay();

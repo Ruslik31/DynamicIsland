@@ -1,16 +1,18 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 
 namespace DynamicIsland;
 
 public partial class MainWindow
 {
     const double BassBadgeWidth = 70, IdleWidthWithBass = 148;
-    Rect _musicBassOverhang = Rect.Empty;
+    Rect _bassOverhang = Rect.Empty;
+    string? _discordBassAvatar;
     static MainWindow() => BassMascot.AllowMotion = () => !Settings.GameMode && !Settings.Economy;
 
-    BassMascot? _idleBass, _musicBass;
+    BassMascot? _idleBass, _musicBass, _discordBass;
     readonly BassRhythm _compactBassRhythm = new();
     bool _bassDancing;
 
@@ -39,8 +41,24 @@ public partial class MainWindow
 
     void ShowDiscordBass(bool enabled)
     {
-        SetDiscordBassSlot(VoiceBassSlot, enabled);
-        SetDiscordBassSlot(VoiceBigBassSlot, enabled);
+        if (enabled && _discordBass == null)
+        {
+            _discordBass = new BassMascot
+            {
+                Width = BassBadgeWidth, Height = 34 + BassMascot.RimHeadroom,
+                PeeksAboveRim = true, Tint = CoverPalette.AvatarGradient(null), IsHitTestVisible = false, Visibility = Visibility.Collapsed
+            };
+            BassLayer.Children.Add(_discordBass);
+        }
+        else if (!enabled && _discordBass != null)
+        {
+            BassLayer.Children.Remove(_discordBass);
+            _discordBass = null;
+            _discordBassAvatar = null;
+        }
+        VoiceBassSlot.Width = BassBadgeWidth;
+        VoiceBassSlot.SetVisible(enabled);
+        SyncDiscordBassAvatar();
         VoiceChannelName.MaxWidth = enabled ? 220 : 290;
         VoiceGuildName.MaxWidth = enabled ? 156 : 200;
         if (_view is View.Voice or View.VoiceBig)
@@ -50,12 +68,24 @@ public partial class MainWindow
         }
     }
 
-    static void SetDiscordBassSlot(Grid slot, bool enabled)
+
+    void SyncDiscordBassAvatar()
     {
-        if (enabled && slot.Children.Count == 0)
-            slot.Children.Add(new BassMascot { Width = BassBadgeWidth, Height = 34, IsHitTestVisible = false });
-        else if (!enabled) slot.Children.Clear();
-        slot.SetVisible(enabled);
+        if (App.Preview || _discordBass is not { } mascot) return;
+        string? url = _discord.Me?.Avatar;
+        if (_discordBassAvatar == url) return;
+        _discordBassAvatar = url;
+        ApplyDiscordBassAvatar(null);
+        void OnReady(BitmapSource image)
+        {
+            if (_discordBass == mascot && _discordBassAvatar == url) ApplyDiscordBassAvatar(image);
+        }
+        if (AvatarImages.Get(url, OnReady) is { } cached) OnReady(cached);
+    }
+
+    void ApplyDiscordBassAvatar(BitmapSource? image)
+    {
+        if (_discordBass is { } mascot) mascot.Tint = CoverPalette.AvatarGradient(image);
     }
 
     void ShowIdleBass(bool enabled)
@@ -70,13 +100,13 @@ public partial class MainWindow
                 CompactMusic = true, PeeksAboveRim = true, Meter = Eq,
                 IsHitTestVisible = false, Visibility = Visibility.Collapsed
             };
-            MusicBassLayer.Children.Add(_musicBass);
+            BassLayer.Children.Add(_musicBass);
         }
         else if (!enabled && _idleBass != null)
         {
             IdleView.Children.Remove(_idleBass);
             _idleBass = null;
-            if (_musicBass != null) MusicBassLayer.Children.Remove(_musicBass);
+            if (_musicBass != null) BassLayer.Children.Remove(_musicBass);
             _musicBass = null;
         }
         bool showIdle = _idleBass != null && !Settings.GameMode;
@@ -145,12 +175,24 @@ public partial class MainWindow
         }
     }
 
-    void PlaceMusicBass(Rect pill)
+    void PlaceRimBass(Rect pill)
     {
-        _musicBassOverhang = Rect.Empty;
-        if (_musicBass is not { IsVisible: true } bass) return;
+        _bassOverhang = Rect.Empty;
+        // Wait for enough room during the call morph before placing Bass beside the roster.
+        bool voice = !IsConcealed && (_view switch
+        {
+            View.Voice => pill.Width >= _voiceWidth + 70,
+            View.VoiceBig => pill.Width >= 336,
+            _ => false
+        });
+        if (_discordBass is { } callBass && (callBass.Visibility == Visibility.Visible) != voice)
+            callBass.SetVisible(voice);
+
+        BassMascot? active = voice ? _discordBass : _musicBass;
+        if (active is not { IsVisible: true } bass) return;
         const double headroom = BassMascot.RimHeadroom;
-        double left = pill.Right - bass.Width - 8;
+        double inset = _view == View.VoiceBig ? 16 : 8;
+        double left = pill.Right - bass.Width - inset;
 
         // The window starts at the monitor edge. With a small top gap, tuck the ears
         // inside instead of letting the monitor crop them.
@@ -162,6 +204,6 @@ public partial class MainWindow
         Canvas.SetTop(bass, pill.Top - exposed);
 
         // Only add the narrow ear strip to the native region, not a second hit target.
-        if (exposed > 0) _musicBassOverhang = new Rect(left + 8, pill.Top - exposed, bass.Width - 16, exposed);
+        if (exposed > 0) _bassOverhang = new Rect(left + 8, pill.Top - exposed, bass.Width - 16, exposed);
     }
 }

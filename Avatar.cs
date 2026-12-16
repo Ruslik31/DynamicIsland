@@ -18,6 +18,15 @@ static class AvatarImages
 
     public static ImageSource? Get(string? url, Avatar owner)
     {
+        var target = new WeakReference<Avatar>(owner);
+        return Get(url, image =>
+        {
+            if (target.TryGetTarget(out var avatar) && avatar.Source == url) avatar.Show(image);
+        });
+    }
+
+    internal static BitmapSource? Get(string? url, Action<BitmapSource> ready)
+    {
         if (url is null || !Uri.TryCreate(url, UriKind.Absolute, out Uri? uri)
             || uri.Scheme != Uri.UriSchemeHttps || uri.Host != AllowedHost) return null;
 
@@ -49,7 +58,6 @@ static class AvatarImages
 
         var image = node.Value.Image;
         if (!image.IsDownloading) return image.PixelWidth > 0 ? image : null;
-        var target = new WeakReference<Avatar>(owner);
         image.DownloadCompleted += Completed;
         image.DownloadFailed += Failed;
         return null;
@@ -63,7 +71,7 @@ static class AvatarImages
         void Completed(object? sender, EventArgs e)
         {
             Detach();
-            if (target.TryGetTarget(out var avatar) && avatar.Source == url) avatar.Show(image);
+            if (image.PixelWidth > 0) ready(image);
         }
 
         void Failed(object? sender, ExceptionEventArgs e)

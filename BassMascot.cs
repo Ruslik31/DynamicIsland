@@ -53,6 +53,17 @@ public sealed class BassMascot : FrameworkElement
     bool _activity, _playbackActive;
     internal bool CompactMusic { get; init; }
     internal bool PeeksAboveRim { get; init; }
+    Brush? _tint;
+    internal Brush? Tint
+    {
+        get => _tint;
+        set
+        {
+            if (_tint == value) return;
+            _tint = value;
+            InvalidateVisual();
+        }
+    }
     internal bool AnimateExpressions { get; init; } = true;
     internal bool PlaybackActive
     {
@@ -247,7 +258,7 @@ public sealed class BassMascot : FrameworkElement
             dc.PushTransform(ear);
             dc.DrawGeometry(Brushes.Black, EarEdge, Shell);
             dc.PushOpacity(.78);
-            dc.DrawGeometry(_pose.Music > .5 && !PeeksAboveRim ? Bars : EarBlue, null, Inner);
+            dc.DrawGeometry(Tint ?? (_pose.Music > .5 ? Bars : EarBlue), null, Inner);
             if (g.Tint > 0)
             {
                 dc.PushOpacity(g.Tint);
@@ -320,6 +331,6 @@ public sealed class BassMascot : FrameworkElement
                 dc.DrawEllipse(Bars, null, new(x, (i - (dots - 1) / 2.0) * 3.4), 1.3, Math.Min(1.3, height / 2));
             return;
         }
-        dc.DrawRoundedRectangle(music > .5 && !PeeksAboveRim ? Bars : Ice, null, rect, 1.35, 1.35);
+        dc.DrawRoundedRectangle(Tint ?? (music > .5 ? Bars : Ice), null, rect, 1.35, 1.35);
     }
 }

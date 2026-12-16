@@ -37,6 +37,7 @@ public partial class MainWindow
         VoiceMuteDisc.Fill = _muteDisc;
         VoiceDeafenDisc.Fill = _deafenDisc;
         _discord.LinkChanged += OnDiscordLink;
+        _discord.ProfileChanged += SyncDiscordBassAvatar;
         _discord.VoiceChanged += OnDiscordVoice;
         _discord.SpeakingChanged += OnDiscordSpeaking;
         _discord.MemberMoved += OnDiscordMember;
