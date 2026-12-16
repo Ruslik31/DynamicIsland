@@ -261,6 +261,57 @@ static class ViewProbe
                     app.Shutdown();
                     return;
                 }
+                if (Environment.GetCommandLineArgs().Contains("--weather-parity"))
+                {
+                    var weather = (WeatherService)type.GetField("_weather", Hidden)!.GetValue(window)!;
+                    var weatherView = Enum.Parse(voice.GetType(), "Weather");
+                    morph.Invoke(window, [weatherView]);
+                    await Task.Delay(350);
+                    var page = (FrameworkElement)views[weatherView]!;
+                    var snow = new WeatherService.Report(-9, -15, 3, Sky.Snow, false,
+                        Enumerable.Range(17, 5).Select(hour => new WeatherService.Hour(hour, hour < 19 ? -9 : -10, Sky.Snow, false)).ToArray());
+                    var setNow = typeof(WeatherService).GetProperty(nameof(WeatherService.Now))!;
+                    setNow.SetValue(weather, snow);
+                    var sync = type.GetMethod("SyncWeather", Hidden)!;
+                    sync.Invoke(window, null);
+                    var icon = (Icon)page.FindName("WeatherIcon");
+                    var hours = (System.Windows.Controls.Panel)page.FindName("WeatherHours");
+                    var note = (FrameworkElement)page.FindName("WeatherNote");
+                    var feels = (System.Windows.Controls.TextBlock)page.FindName("WeatherFeels");
+                    if (icon.Fill is not SolidColorBrush { Color: var snowColor } || snowColor != Colors.White ||
+                        icon.Kind != Glyph.Snow || page.FindName("WeatherSpark") != null ||
+                        window.FindName("WeatherGlow") != null || hours.Children.Count != 5 ||
+                        !feels.Text.EndsWith("15°", StringComparison.Ordinal) || note.IsVisible)
+                        throw new Exception("Weather differs from the original snow card: icon, chart, glow or forecast text");
+                    foreach (System.Windows.Controls.StackPanel hour in hours.Children)
+                        if (hour.Children[1] is not Icon { Kind: Glyph.Snow, Fill: SolidColorBrush { Color: var tint } } ||
+                            tint != Colors.White)
+                            throw new Exception("Forecast snow icon is not using the original white fill");
+                    if (page.Height != 228)
+                        throw new Exception("The weather page still reserves extra space");
+                    double snowHeight = page.Height;
+                    setNow.SetValue(weather, snow with { Sky = Sky.Clear });
+                    sync.Invoke(window, null);
+                    if (icon.Kind != Glyph.Sun || (icon.Fill as SolidColorBrush)?.Color == Colors.White || page.Height != snowHeight)
+                        throw new Exception("Sun no longer uses the original warm tint or changed the page height");
+                    setNow.SetValue(weather, null);
+                    sync.Invoke(window, null);
+                    if (!note.IsVisible || hours.IsVisible)
+                        throw new Exception("Weather empty state shows stale hours");
+                    var ticker = (DispatcherTimer)type.GetField("_ticker", Hidden)!.GetValue(window)!;
+                    if (ticker.Interval.TotalMilliseconds != 500)
+                        throw new Exception($"Idle clock is not using the upstream interval: {ticker.Interval}");
+                    morph.Invoke(window, [Enum.Parse(voice.GetType(), "Karaoke")]);
+                    if (ticker.Interval.TotalMilliseconds != 100)
+                        throw new Exception($"Active lyrics clock is not using the upstream interval: {ticker.Interval}");
+                    Console.WriteLine($"PASS original weather appearance ({snowHeight:F0} DIPs) and 500/100 ms idle/lyrics cadence");
+                    if (!Environment.GetCommandLineArgs().Contains("--bass-preview"))
+                    {
+                        finished = true;
+                        app.Shutdown();
+                        return;
+                    }
+                }
                 if (Environment.GetCommandLineArgs().Contains("--bass-preview"))
                 {
                     var showBass = type.GetMethod("ShowIdleBass", Hidden)!;
@@ -337,8 +388,8 @@ static class ViewProbe
                     window.UpdateLayout();
                     applyShape.Invoke(window, null);
                     var musicInk = MascotInk(musicBass);
-                    if (Math.Abs(((BassMascot.Pose)poseField.GetValue(musicBass)!).Gap - 9) > .001)
-                        throw new Exception("Music ears did not restore the preview.10 resting geometry");
+                    if (((BassMascot.Pose)poseField.GetValue(musicBass)!).Gap > 8.21)
+                        throw new Exception("Music ears did not restore the preview.11 geometry");
                     var eqLoop = (FrameLoop)type.GetField("_eqLoop", Hidden)!.GetValue(window)!;
                     if (typeof(FrameLoop).GetProperty("UsesWallClock", Hidden)?.GetValue(eqLoop) is not true)
                         throw new Exception("Music loop is not using the upstream stopwatch clock");
@@ -357,14 +408,30 @@ static class ViewProbe
                     if (!ReferenceEquals(musicBass.Meter?.Fill, musicAccent))
                         throw new Exception("Music Bass is not using the live accent brush");
 
-                    var levels = (double[])typeof(Equalizer).GetField("_levels", Hidden)!.GetValue(window.Eq)!;
                     var ear = (MatrixTransform)typeof(BassMascot).GetField("_leftEar", Hidden)!.GetValue(musicBass)!;
-                    var weak = ear.Matrix.M22;
+                    var otherEar = (MatrixTransform)typeof(BassMascot).GetField("_rightEar", Hidden)!.GetValue(musicBass)!;
+                    var low = new float[SpectrumAnalyzer.Bands];
+                    low[0] = 1;
+                    window.Eq.Bars = window.Eq.Bars;
+                    _ = MascotInk(musicBass);
+                    double weak = ear.Matrix.M22, otherWeak = otherEar.Matrix.M22;
+                    window.Eq.Tick(low, 0, true, 0, .05);
+                    _ = MascotInk(musicBass);
+                    if (ear.Matrix.M22 <= weak || Math.Abs(otherEar.Matrix.M22 - otherWeak) > .001)
+                        throw new Exception("Bass-only signal should move just the low-frequency ear");
+                    window.Eq.Bars = window.Eq.Bars;
+                    var high = new float[SpectrumAnalyzer.Bands];
+                    high[^1] = 1;
+                    window.Eq.Tick(high, 0, true, 0, .05);
+                    _ = MascotInk(musicBass);
+                    if (Math.Abs(ear.Matrix.M22 - weak) > .001 || otherEar.Matrix.M22 <= otherWeak)
+                        throw new Exception("Treble-only signal should move just the high-frequency ear");
+                    var levels = (double[])typeof(Equalizer).GetField("_levels", Hidden)!.GetValue(window.Eq)!;
                     Array.Fill(levels, .9);
                     musicBass.Dance(new BassRhythm.Frame(.4, .4));
                     var dancingInk = musicBass.TransformToAncestor(window.Island).TransformBounds(MascotInk(musicBass));
-                    bool expectsPivot = SystemParameters.ClientAreaAnimation && !Settings.GameMode && !Settings.Economy;
-                    if (ear.Matrix.M22 <= weak + .06 || (expectsPivot && Math.Abs(ear.Matrix.M12) < .04) ||
+
+                    if (ear.Matrix.M22 <= weak + .10 || Math.Abs(ear.Matrix.M12) > .001 ||
                         BassMascot.EyeBarHeight(11, 1, 0, 1) != 3 ||
                         BassMascot.EyeBarHeight(11, 1, 1, 1) != 14)
                         throw new Exception("Strong and weak bands no longer move the ear and eye bars like the upstream equations");

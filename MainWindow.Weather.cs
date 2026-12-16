@@ -49,16 +49,15 @@ public partial class MainWindow
         if (now != null)
         {
             InfoWeatherIcon.Kind = MenuWeatherIcon.Kind = GlyphOf(now.Sky, now.Night);
-            InfoWeatherIcon.Fill = Shades.Frozen(new SolidColorBrush(WeatherColor(now.Sky, now.Night)));
+
             InfoWeather.Text = MenuWeather.Text;
         }
-        WeatherGlow.SetVisible(now != null);
-        SyncRim();
+
         if (!_views.ContainsKey(View.Weather)) return;
 
         WeatherNow.SetVisible(now != null);
         WeatherHours.SetVisible(now != null);
-        WeatherSpark.SetVisible(now != null && now.Hours.Length >= 2);
+
         WeatherNote.SetVisible(now == null);
         PlaceText.Text = Settings.Place?.Name ?? "Автоматически";
         if (now != null) ShowWeather(now);
@@ -66,33 +65,11 @@ public partial class MainWindow
         FitWeatherPage();
     }
 
-    static Color WeatherColor(Sky sky, bool night) => sky switch
-    {
-        Sky.Clear => night ? Color.FromRgb(0x7D, 0x7A, 0xFF) : Color.FromRgb(0xFF, 0x9F, 0x0A),
-        Sky.Cloudy => night ? Color.FromRgb(0x8E, 0x98, 0xFF) : Color.FromRgb(0xFF, 0xB3, 0x40),
-        Sky.Rain or Sky.Snow => Color.FromRgb(0x64, 0xD2, 0xFF),
-        Sky.Storm => Color.FromRgb(0xFF, 0xD6, 0x0A),
-        _ => Color.FromRgb(0xB8, 0xC6, 0xDA),
-    };
-
     void ShowWeather(WeatherService.Report now)
     {
         Glyph glyph = GlyphOf(now.Sky, now.Night);
-        Color tint = WeatherColor(now.Sky, now.Night);
-        Brush tintBrush = Shades.Frozen(new SolidColorBrush(tint));
         WeatherIcon.Kind = glyph;
-        WeatherIcon.Fill = tintBrush;
-
-        var glow = new RadialGradientBrush(tint.WithAlpha(0.24), tint.WithAlpha(0))
-        {
-            Center = new Point(0.22, 0.15),
-            GradientOrigin = new Point(0.22, 0.15),
-            RadiusX = 0.72,
-            RadiusY = 0.65,
-        };
-        glow.Freeze();
-        WeatherGlow.Background = glow;
-
+        WeatherIcon.Fill = glyph == Glyph.Sun ? _orange : glyph == Glyph.Moon ? _indigo : Brushes.White;
         WeatherDegrees.Text = InfoWeather.Text;
         WeatherSky.Text = now.Sky switch
         {
@@ -117,10 +94,8 @@ public partial class MainWindow
             WeatherService.Hour hour = now.Hours[i];
             at.Text = hour.At.ToString("00") + ":00";
             sky.Kind = GlyphOf(hour.Sky, hour.Night);
-            sky.Fill = Shades.Frozen(new SolidColorBrush(WeatherColor(hour.Sky, hour.Night)));
             degrees.Text = DescribeDegrees(hour.Degrees);
         }
-        WeatherSpark.SetData([.. now.Hours.Select(h => h.Degrees)], tint);
     }
 
     void ShowWeatherNote()

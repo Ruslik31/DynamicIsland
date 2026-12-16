@@ -63,6 +63,7 @@ public partial class MainWindow
 
     void SyncTimer()
     {
+        UpdateTickRate();
         bool running = _countdown.IsRunning;
         if (running != _pauseIconShown)
         {

@@ -164,7 +164,7 @@ public partial class MainWindow
     TextBlock WeatherFeels => PageElement<TextBlock>(WeatherView, nameof(WeatherFeels));
     TextBlock WeatherWind => PageElement<TextBlock>(WeatherView, nameof(WeatherWind));
     UniformGrid WeatherHours => PageElement<UniformGrid>(WeatherView, nameof(WeatherHours));
-    TempSparkline WeatherSpark => PageElement<TempSparkline>(WeatherView, nameof(WeatherSpark));
+
     StackPanel WeatherNote => PageElement<StackPanel>(WeatherView, nameof(WeatherNote));
     TextBlock WeatherNoteTitle => PageElement<TextBlock>(WeatherView, nameof(WeatherNoteTitle));
     TextBlock WeatherNoteText => PageElement<TextBlock>(WeatherView, nameof(WeatherNoteText));

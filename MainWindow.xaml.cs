@@ -97,7 +97,7 @@ public partial class MainWindow : Window
     const double CompactMaxHeight = 40;
     const double BarelyVisible = 0.05;
     const double IntroScale = 0.3, IntroOffset = -50;
-    const int FullscreenCheckTicks = 5, ClockUpdateTicks = 10, HeadsetReadTicks = 300;
+    static readonly TimeSpan IdleTick = TimeSpan.FromMilliseconds(500);
     static readonly TimeSpan TickInterval = TimeSpan.FromMilliseconds(100);
     static readonly TimeSpan PausedMediaLinger = TimeSpan.FromSeconds(30);
     static TimeSpan CollapseDelay => Settings.CollapseDelayTime;
@@ -140,7 +140,7 @@ public partial class MainWindow : Window
     OutsideClick? _outsideClick;
     bool _hovered, _pressed, _hiddenByFullscreen, _sentAway, _musicBubbleWanted;
     IntPtr _hwnd;
-    int _ticks;
+    long _nextHeadset, _nextScreenCheck, _nextClock;
 
     public MainWindow()
     {
@@ -530,34 +530,51 @@ public partial class MainWindow : Window
         });
     }
 
+    void UpdateTickRate()
+    {
+        bool tracking = _countdown.IsRunning || _obs.Recording || _view == View.Karaoke ||
+            (_media.IsPlaying && ((!IsConcealed && (_view is View.Media or View.MediaBig || BubbleMusicShown)) ||
+                (Settings.PointerLyric && !Settings.GameMode)));
+        var interval = tracking ? TickInterval : IdleTick;
+        if (_ticker.Interval != interval) _ticker.Interval = interval;
+    }
+
     void OnTick()
     {
-        _ticks++;
-        if (_bassShown.Target > 0) TickBass(_clock.Elapsed.TotalSeconds);
+        long now = _clock.ElapsedMilliseconds;
+        if (_bassShown.Target > 0) TickBass(now / 1000d);
         if (App.Preview)
         {
-            if (_ticks % ClockUpdateTicks == 0) UpdateVoiceTime();
+            if (now >= _nextClock)
+            {
+                _nextClock = now + 1000;
+                UpdateVoiceTime();
+            }
             return;
         }
-        if (!_audio.Listening || _ticks % ClockUpdateTicks == 0) Safely(PollVolume);
-        if (_ticks % 5 == 0)
+        UpdateTickRate();
+        if (now >= _nextHeadset)
         {
-            if (_view == View.Mixer) Safely(RefreshMixer);
-            Safely(FollowWindow);
+            _nextHeadset = now + 30_000;
+            Safely(() => ReadHeadset(_audio.Device));
         }
-        if (_ticks % HeadsetReadTicks == 1) Safely(() => ReadHeadset(_audio.Device));
-        Safely(() => UpdateLyric());
-        Safely(UpdatePointerLyric);
+        if (!IsConcealed) Safely(() => UpdateLyric());
+        if (Settings.PointerLyric || _pointerLyric != null) Safely(UpdatePointerLyric);
         if (_activityReader != null) _ = ScanActivitiesAsync();
-        Safely(UpdateTimer);
-        Safely(UpdateRecord);
-        if (_ticks % FullscreenCheckTicks == 0)
+        if (_countdown.IsRunning) Safely(UpdateTimer);
+        if (_obs.Recording) Safely(UpdateRecord);
+        if (now >= _nextScreenCheck)
         {
+            _nextScreenCheck = now + 500;
+            Safely(FollowWindow);
             Safely(CheckFullscreen);
             Safely(PollDoNotDisturb);
         }
-        if (_ticks % ClockUpdateTicks == 0)
+        if (now >= _nextClock)
         {
+            _nextClock = now + 1000;
+            Safely(PollVolume);
+            if (_view == View.Mixer) Safely(RefreshMixer);
             Safely(UpdateClock);
             Safely(UpdateVoiceTime);
             Safely(PollPower);

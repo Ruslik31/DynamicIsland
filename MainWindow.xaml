@@ -594,7 +594,7 @@
                         <Border x:Name="RecordGlow"/>
                     </Grid>
                     <Grid x:Name="WeatherBackdrop" Visibility="Collapsed" Opacity="0">
-                        <Border x:Name="WeatherGlow"/>
+
                     </Grid>
                 </Grid>
             </Canvas>
@@ -873,7 +873,7 @@
                                         <Button Style="{StaticResource RowButton}" Click="Bass_Click"
                                                 AutomationProperties.HelpText="Виден в свернутом острове в покое и под музыку; автоскрытие сохраняется.">
                                             <Grid>
-                                                <local:Icon Style="{StaticResource RowIcon}" Kind="Sparkle"/>
+                                                <local:Icon Style="{StaticResource RowIcon}" Kind="Cat"/>
                                                 <TextBlock Style="{StaticResource RowLabel}" Text="Маскот Bass"/>
                                                 <Grid x:Name="BassPreviewSlot" Width="37" Height="22" HorizontalAlignment="Right"
                                                       VerticalAlignment="Center" Margin="0,0,49,0" IsHitTestVisible="False"/>
@@ -1106,7 +1106,7 @@
                                     </StackPanel>
                                 </Grid>
                                 <UniformGrid x:Name="WeatherHours" Rows="1" Margin="4,12,4,0"/>
-                                <local:TempSparkline x:Name="WeatherSpark" Height="22" Margin="4,4,4,0"/>
+
                                 <StackPanel x:Name="WeatherNote" Margin="12,2,12,0">
                                     <TextBlock x:Name="WeatherNoteTitle" FontSize="21" FontWeight="SemiBold"
                                                FontFamily="{StaticResource Display}"/>
@@ -2071,7 +2071,7 @@
                     <local:Digits x:Name="BubbleShelfText" Text="0" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource Indigo}"
                                   VerticalAlignment="Center" Margin="4,0,0,0"/>
                 </StackPanel>
-                <Grid x:Name="BubbleUpdate" Width="36" HorizontalAlignment="Left" Cursor="Hand" Visibility="Collapsed" ToolTip="Доступно обновление">
+                <Grid x:Name="BubbleUpdate" Width="36" HorizontalAlignment="Left" Cursor="Hand" Visibility="Collapsed">
                     <Border Width="22" Height="22" CornerRadius="11" Background="{StaticResource Orange}" HorizontalAlignment="Center" VerticalAlignment="Center">
                         <local:Icon Kind="Update" Width="13" Height="13" Fill="Black" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>

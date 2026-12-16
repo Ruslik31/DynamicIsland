@@ -33,6 +33,13 @@ static class Program
         if (args.Contains("--activity-real-window")) return ActivityWindowProbe.Run();
         if (args.Contains("--preview")) return ViewProbe.Run();
         if (args.Contains("--pointer-lyric")) return PointerProbe.Run();
+        if (args.Contains("--audio-device-readonly"))
+        {
+            using var audio = new AudioService();
+            int channels = audio.Channels().Count;
+            Console.WriteLine($"Windows exposed {channels} audio channels; volume callback registered: {audio.Listening}");
+            return channels != 0 && !audio.Listening ? 1 : 0;
+        }
         var clock = new ManualTime();
         var timer = new Countdown(clock);
         timer.Start(TimeSpan.FromSeconds(60));

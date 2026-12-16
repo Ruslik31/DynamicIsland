@@ -151,7 +151,7 @@ public partial class MainWindow
                 => Settings.Accent is { } own ? CoverPalette.Around(own) : _media.Palette,
             View.Timer or View.TimerBig or View.TimerSet => [_timerTint.Color],
             View.Record or View.RecordBig => [_recordTint.Color],
-            View.Weather or View.Place when _weather.Now is { } report => [WeatherColor(report.Sky, report.Night)],
+
             View.Charge => [_green.Color],
             View.Focus when _doNotDisturb == true => [_indigo.Color],
             _ => null,
@@ -236,6 +236,7 @@ public partial class MainWindow
     {
         _spectrum.Active = IsEqVisible && _media.IsPlaying && !Settings.Economy;
         AimBass();
+        UpdateTickRate();
         if (!ShowingMusicBass || !_media.IsPlaying) AdvanceMusicBass(false, 0);
         Eq.SetVisible(!Settings.GameMode && !ShowingActivityRing && !ShowingMusicBass);
         ActivityHit.SetVisible(ShowingActivityRing);

@@ -41,7 +41,7 @@
         <Button Style="{DynamicResource BackButton}" Content="ЭКРАН И РЕЖИМЫ" Click="Back_Click"/>
         <Button Style="{DynamicResource RowButton}" Click="Monitor_Click" AutomationProperties.HelpText="Нажмите для смены экрана">
             <Grid>
-                <local:Icon Style="{DynamicResource RowIcon}" Kind="Look"/>
+                <local:Icon Style="{DynamicResource RowIcon}" Kind="Monitor"/>
                 <TextBlock Style="{DynamicResource RowLabel}" Text="Монитор"/>
                 <Grid Margin="106,0,20,0" Height="24" ClipToBounds="True" TextElement.Foreground="{DynamicResource Dim}">
                     <TextBlock x:Name="PreviousDisplay" Opacity="0" TextAlignment="Right" VerticalAlignment="Center"
