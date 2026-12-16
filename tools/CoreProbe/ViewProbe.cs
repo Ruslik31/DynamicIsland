@@ -347,6 +347,13 @@ static class ViewProbe
                         return;
                     }
                 }
+                if (Environment.GetCommandLineArgs().Contains("--playback-parity"))
+                {
+                    await PlaybackParityProbe.Run(window, voice.GetType());
+                    finished = true;
+                    app.Shutdown();
+                    return;
+                }
                 if (Environment.GetCommandLineArgs().Contains("--companion-reopen"))
                 {
                     await CompanionProbe.Run(window, morph, voice.GetType());
@@ -498,7 +505,7 @@ static class ViewProbe
                     applyShape.Invoke(window, null);
                     bool musicPixels = DrawsMascot(musicBass) && musicInk.Width >= 42 && musicInk.Height >= 17 && musicInk.Y >= 1 &&
                         musicInk.Y + musicInk.Height < musicBass.ActualHeight;
-                    if (musicBass.RenderTransform.Value != Matrix.Identity || window.LyricBox.Margin.Right != 81)
+                    if (musicBass.RenderTransform.Value != Matrix.Identity || window.LyricBox.Margin.Right != 65)
                         throw new Exception("Compact music rescaled Bass or did not reserve the lyrics gap");
                     if (!musicBass.IsVisible || window.Eq.IsVisible || musicBass.IsHitTestVisible || !musicPixels)
                         throw new Exception($"Bass not drawn in compact music: visible={musicBass.IsVisible}, eq={window.Eq.IsVisible}, hit={musicBass.IsHitTestVisible}, pixels={musicPixels}, size={musicBass.RenderSize}, pose={typeof(BassMascot).GetField("_pose", Hidden)!.GetValue(musicBass)}, parent={window.Shared.Visibility}, x={System.Windows.Controls.Canvas.GetLeft(musicBass)}, y={System.Windows.Controls.Canvas.GetTop(musicBass)}");
@@ -521,8 +528,10 @@ static class ViewProbe
                     morph.Invoke(window, [toast]);
                     await Task.Delay(350);
                     var toastPill = (Rect)type.GetField("_pillRect", Hidden)!.GetValue(window)!;
-                    if (toastPill.Height > 36 || toastPill.Width > 255 || !window.ToastTitle.IsVisible || !window.ToastArtist.IsVisible)
-                        throw new Exception($"Track change expanded past the compact height: {toastPill}");
+                    if (Math.Abs(toastPill.Height - 68) > 2 || Math.Abs(toastPill.Width - 340) > 2 ||
+                        window.ToastTitle.FontSize != 14 || window.ToastArtist.FontSize != 12 || window.Art.ShowRim ||
+                        !window.ToastTitle.IsVisible || !window.ToastArtist.IsVisible)
+                        throw new Exception($"Track notification did not match the upstream card: {toastPill}");
                     morph.Invoke(window, [look]);
                     await Task.Delay(350);
                     var lookPage = (FrameworkElement)views[look]!;

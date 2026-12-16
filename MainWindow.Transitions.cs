@@ -65,15 +65,15 @@ public partial class MainWindow
         backdrop.BeginAnimation(OpacityProperty, fade);
     }
 
-    void SwitchView(FrameworkElement next, int direction)
+    void SwitchView(FrameworkElement next, int direction, bool trackCard = false)
     {
         foreach (FrameworkElement view in _views.Values)
         {
             if (view == next || view.Visibility != Visibility.Visible) continue;
-            if (direction == 0) FadeOut(view);
+            if (direction == 0) FadeOut(view, trackCard);
             else SlideOut(view, direction);
         }
-        if (direction == 0) FadeIn(next);
+        if (direction == 0) FadeIn(next, trackCard);
         else SlideIn(next, direction);
     }
 
@@ -115,15 +115,17 @@ public partial class MainWindow
         }
     }
 
-    void FadeOut(FrameworkElement view)
+    void FadeOut(FrameworkElement view, bool trackCard = false)
     {
         view.IsHitTestVisible = false;
-        view.Effect = null;
+        if (trackCard && SystemParameters.ClientAreaAnimation && !Settings.Economy)
+            view.AnimateBlur(0, 12, Ms(170), keep: true);
+        else view.Effect = null;
         FadeScaleOf(view).AnimateScale(new DoubleAnimation(FadeOutScale, Ms(170)) { EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseIn } });
         HideWhenFaded(view, Ms(140));
     }
 
-    void FadeIn(FrameworkElement view)
+    void FadeIn(FrameworkElement view, bool trackCard = false)
     {
         bool fresh = IsHidden(view);
         view.Visibility = Visibility.Visible;
@@ -131,7 +133,9 @@ public partial class MainWindow
         OffsetOf(view).BeginAnimation(TranslateTransform.XProperty, null);
 
         var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
-        view.Effect = null;
+        if (trackCard && SystemParameters.ClientAreaAnimation && !Settings.Economy)
+            view.AnimateBlur(12, 0, Ms(300), ease, FadeInDelay);
+        else view.Effect = null;
         var grow = new DoubleAnimation(1, Ms(380)) { BeginTime = FadeInDelay, EasingFunction = ease };
         if (fresh) grow.From = FadeInScale;
         FadeScaleOf(view).AnimateScale(grow);

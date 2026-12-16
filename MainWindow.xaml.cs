@@ -40,7 +40,7 @@ public partial class MainWindow : Window
         [View.Charge] = new(230, 34, 17),
         [View.Headset] = new(320, 64, 29),
         [View.Focus] = new(236, 34, 17),
-        [View.Toast] = new(TrackToastWidth, TrackToastHeight, 17),
+        [View.Toast] = new(TrackToastWidth, TrackToastHeight, 30),
         [View.Notice] = new(320, 64, 29),
         [View.Karaoke] = new(380, 400, 36),
         [View.MediaBig] = new(380, PlayerHeight, 40),
@@ -81,7 +81,7 @@ public partial class MainWindow : Window
     static readonly Dictionary<View, MediaSpot> MediaSpots = new()
     {
         [View.Media] = new(7, 6, 22, 13, 17, 21, 16, 0),
-        [View.Toast] = new(7, 6, 22, 12, 17, 19, 14, 0),
+        [View.Toast] = new(12, 12, 44, 20, 34, 23, 20, 0),
         [View.MediaBig] = new(20, 20, 64, 22, 52, 38, 26, 1),
     };
 
@@ -102,7 +102,7 @@ public partial class MainWindow : Window
     static readonly TimeSpan PausedMediaLinger = TimeSpan.FromSeconds(30);
     static TimeSpan CollapseDelay => Settings.CollapseDelayTime;
     static readonly TimeSpan LongCollapseDelay = TimeSpan.FromSeconds(2.5);
-    const double TrackToastWidth = 250, TrackToastHeight = 34;
+    const double TrackToastWidth = 340, TrackToastHeight = 68;
     static readonly TimeSpan AwayDuration = TimeSpan.FromSeconds(5);
 
     readonly Dictionary<View, FrameworkElement> _views, _backdrops;
@@ -713,7 +713,13 @@ public partial class MainWindow : Window
             }
         }
         bool growing = to.Width * to.Height >= from.Width * from.Height;
-        TuneMorph(growing);
+        bool trackCard = previous == View.Toast || target == View.Toast;
+        if (trackCard)
+        {
+            _width.Tune(growing ? 330 : 260, growing ? 22 : 27);
+            _height.Tune(growing ? 220 : 400, growing ? 22 : 33);
+        }
+        else TuneMorph(growing);
         foreach (Spring spring in _spotSprings) spring.Tune(_height.Stiffness, _height.Damping);
 
         _morphing = true;
@@ -725,7 +731,7 @@ public partial class MainWindow : Window
                 if (view != MediaBigView && view.IsVisible) SetPlayerLayer(view, false, 0);
             SetPlayerLayer(MediaBigView, true, 0);
         }
-        else SwitchView(next, MenuDirection(previous, target));
+        else SwitchView(next, MenuDirection(previous, target), trackCard);
         SwitchBackdrop(target);
         if (!App.Preview)
         {
@@ -749,6 +755,7 @@ public partial class MainWindow : Window
                 else _spotSprings[i].Target = places[i];
             }
         }
+        if (has) Art.ShowRim = to == View.MediaBig;
         ArtSpot.Cursor = to == View.MediaBig ? Cursors.Hand : null;
         if (has == had) return;
 

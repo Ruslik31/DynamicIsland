@@ -1298,10 +1298,10 @@
                                HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,15,0"/>
                 </Grid>
 
-                <Grid x:Name="ToastView" Width="250" Height="34" HorizontalAlignment="Center" VerticalAlignment="Top">
-                    <StackPanel Margin="36,0,39,0" VerticalAlignment="Center">
-                        <TextBlock x:Name="ToastTitle" FontSize="11.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-                        <TextBlock x:Name="ToastArtist" FontSize="10" Foreground="{StaticResource Dim}" Margin="0,1,0,0"
+                <Grid x:Name="ToastView" Width="340" Height="68" HorizontalAlignment="Center" VerticalAlignment="Top">
+                    <StackPanel Margin="68,0,58,0" VerticalAlignment="Center">
+                        <TextBlock x:Name="ToastTitle" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock x:Name="ToastArtist" FontSize="12" Foreground="{StaticResource Dim}" Margin="0,1,0,0"
                                    TextTrimming="CharacterEllipsis"/>
                     </StackPanel>
                 </Grid>

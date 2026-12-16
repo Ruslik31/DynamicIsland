@@ -169,7 +169,7 @@ public partial class MainWindow
     {
         bool showMusicFace = _musicBass != null && !Settings.GameMode && !MusicEarsWithoutFace;
 
-        var lyricMargin = new Thickness(36, 0, showMusicFace ? 81 : 41, 0);
+        var lyricMargin = new Thickness(36, 0, showMusicFace ? 65 : 41, 0);
         if (LyricBox.Margin != lyricMargin)
         {
             LyricBox.Margin = lyricMargin;

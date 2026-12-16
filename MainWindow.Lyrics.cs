@@ -13,11 +13,11 @@ public partial class MainWindow
     const double CompactMediaWidth = 210;
     const double MaxCompactMediaWidth = 440;
     const double TrackNameWidth = 300;
-    const double LyricInset = 77;
+
     double _compactLyricLaidOutInset;
     const double LyricFadeEdge = 8;
     const double LyricScrollSpeed = 36;
-    const double LyricGapSeconds = 4;
+
     const double PlayerHeight = 176;
     const double PlayerLyricsHeight = 74;
     const double PlayerLineGap = 4;
@@ -46,6 +46,7 @@ public partial class MainWindow
     bool _lyricShowsTitle;
     double _compactMediaWidth = CompactMediaWidth;
     CompactLyric _lyricBlock;
+    readonly CompactCaptionCue _compactCaption = new();
     LyricsService.Line[] _normalLyricLines = [];
     int _normalLyricIndex = -1;
     string _normalLyricTitle = "";
@@ -86,11 +87,16 @@ public partial class MainWindow
         NormalLyricMaskOut.Offset = 1 - LyricFadeEdge / width;
     }
 
-    static int LineAt(LyricsService.Line[] lines, TimeSpan time)
+    internal static int LineAt(LyricsService.Line[] lines, TimeSpan time)
     {
-        int index = lines.Length - 1;
-        while (index >= 0 && lines[index].Time > time) index--;
-        return index;
+        int low = 0, high = lines.Length;
+        while (low < high)
+        {
+            int mid = (low + high) / 2;
+            if (lines[mid].Time <= time) low = mid + 1;
+            else high = mid;
+        }
+        return low - 1;
     }
 
     void Karaoke_Click(object sender, System.Windows.Input.MouseButtonEventArgs e)
@@ -130,7 +136,8 @@ public partial class MainWindow
         string text = index < 0 ? "" : lines[index].Text;
         TimeSpan end = index + 1 < lines.Length ? lines[index + 1].Time : _media.Duration;
         double seconds = (end - at).TotalSeconds;
-        bool named = PausedMusicFace || text.Length == 0 && (index < 0 || seconds >= LyricGapSeconds);
+        bool gapTitle = _compactCaption.ShowsTitle(lines, index, seconds);
+        bool named = PausedMusicFace || gapTitle;
 
         if (_view == View.Media)
         {
@@ -148,7 +155,7 @@ public partial class MainWindow
             bool hasLyrics = !PausedMusicFace && Settings.Lyrics && lines.Length > 0;
             NormalMusicTitle.Opacity = PausedMusicFace ? .8 : 1;
             NormalMusicArtist.SetVisible(!PausedMusicFace);
-            NormalMusicInfo.SetVisible(!hasLyrics || named);
+            NormalMusicInfo.SetVisible(!hasLyrics);
 
             if (hasLyrics)
             {
@@ -158,7 +165,7 @@ public partial class MainWindow
                     _normalLyricIndex = index;
                     _normalLyricNamed = named;
                     _normalLyricTitle = title;
-                    ShowNormalLyric(text, seconds, snap, named);
+                    ShowNormalLyric(named ? title : text, seconds, snap, named);
                 }
             }
             else
@@ -189,14 +196,14 @@ public partial class MainWindow
         CompactLyric next = _normalLyricBlock = old == NormalLyricA ? NormalLyricB : NormalLyricA;
         _normalLyricShowsTitle = named;
 
+        double inset = NormalLyricInset;
         old.Leave(snap);
         next.Show(text, named ? _dim : Brushes.White,
-            named ? TrackNameWidth - LyricInset - 2 * LyricFadeEdge : double.PositiveInfinity, Settings.LyricChange);
+            named ? TrackNameWidth - inset - 2 * LyricFadeEdge : double.PositiveInfinity, Settings.LyricChange);
         next.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
         double width = next.DesiredSize.Width;
         Canvas.SetTop(next, Math.Round((NormalLyricBox.Height - next.DesiredSize.Height) / 2));
 
-        double inset = NormalLyricInset;
         double targetWidth = text.Length == 0
             ? CompactMediaWidth
             : Math.Clamp(width + 2 * LyricFadeEdge + inset, CompactMediaWidth, MaxCompactMediaWidth);
@@ -235,15 +242,14 @@ public partial class MainWindow
 
         old.Leave(snap);
         next.Show(text, named ? _dim : Brushes.White,
-            named ? TrackNameWidth - LyricInset - 2 * LyricFadeEdge : double.PositiveInfinity, Settings.LyricChange);
+            named ? TrackNameWidth - inset - 2 * LyricFadeEdge : double.PositiveInfinity, Settings.LyricChange);
         next.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
         double width = next.DesiredSize.Width;
         Canvas.SetTop(next, Math.Round((LyricBox.Height - next.DesiredSize.Height) / 2));
 
-        double min = CompactMediaWidth + Math.Max(0, inset - LyricInset);
         _compactMediaWidth = text.Length == 0
-            ? min
-            : Math.Clamp(width + 2 * LyricFadeEdge + inset, min, MaxCompactMediaWidth);
+            ? CompactMediaWidth
+            : Math.Clamp(width + 2 * LyricFadeEdge + inset, CompactMediaWidth, MaxCompactMediaWidth);
         next.IslandWidth = _compactMediaWidth;
         CentreLyrics();
         double box = _compactMediaWidth - inset;

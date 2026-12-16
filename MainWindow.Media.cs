@@ -54,8 +54,9 @@ public partial class MainWindow
     void OnMediaChanged()
     {
         string title = _media.HasTrack ? _media.Name : "";
-        bool newTrack = title.Length > 0 && (title != _lastTitle || _media.Artist != _lastArtist);
-        if (title.Length > 0 && _lastTitle.Length > 0 && (newTrack || _media.Source != _source))
+        bool newTrack = title.Length > 0 && title != _lastTitle;
+        if (title.Length > 0 && _lastTitle.Length > 0 &&
+            (newTrack || _media.Source != _source || _media.Artist != _lastArtist))
             QueueBassShake();
         _lastArtist = _media.Artist;
         _lastTitle = title;
@@ -96,7 +97,8 @@ public partial class MainWindow
 
         // в звонке новый трек показывает сам пузырь музыки (его обложка меняется), а тост на три секунды втягивал бы пузырь в остров
         bool bubbleShowsIt = ShowsVoice && Settings.DiscordMusicBubble;
-        if (Settings.Music && !Settings.GameMode && !bubbleShowsIt && (turned || (newTrack && _media.IsPlaying))) ShowTransient(View.Toast, ToastSeconds);
+        if (Settings.Music && !Settings.GameMode && !_ringing && !bubbleShowsIt && (turned || newTrack && _media.IsPlaying))
+            ShowTransient(View.Toast, ToastSeconds);
         TrackLyrics();
         SyncMusicBassLayout();
         UpdateView();
@@ -230,7 +232,7 @@ public partial class MainWindow
     void SyncCompactAnimation()
     {
         bool show = !Settings.GameMode && Settings.CompactMusicAnimation && _media.IsPlaying;
-        CompactGlow.SetVisible(show && _view != View.MediaBig);
+        CompactGlow.SetVisible(show && _view is not (View.MediaBig or View.Toast));
         BubbleGlow.SetVisible(show && (_bubbleSplit.Value > BubbleVisibleSplit || BubbleMusicShown || _shelf.Items.Count > 0 || _countdown.IsActive || _obs.Recording));
         BottomMusicGlow.SetVisible(show && _normalTransition.Value > 0.05);
     }

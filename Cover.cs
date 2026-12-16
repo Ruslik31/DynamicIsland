@@ -32,6 +32,12 @@ public sealed class Cover : Grid
 
     public double Radius { get; set; }
 
+    internal bool ShowRim
+    {
+        get => _rim.Visibility == Visibility.Visible;
+        set => _rim.SetVisible(value);
+    }
+
     protected override void OnRenderSizeChanged(SizeChangedInfo info)
     {
         base.OnRenderSizeChanged(info);
