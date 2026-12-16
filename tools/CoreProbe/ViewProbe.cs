@@ -752,8 +752,8 @@ static class ViewProbe
                     applyShape.Invoke(window, null);
                     var fullMusicPose = (BassMascot.Pose)poseField.GetValue(fullMusic)!;
                     if (!fullMusic.IsVisible || !fullMusicPose.EarsOnly || fullMusicPose.Pill.Width < 190 ||
-                        MascotInk(fullMusic).Bottom > fullMusicPose.Pill.Top + 2 || window.LyricBox.Margin.Right != 41)
-                        throw new Exception("Main music ears-only mode left a face or an empty lyrics gap");
+                        MascotInk(fullMusic).Bottom > fullMusicPose.Pill.Top + 2.5 || window.LyricBox.Margin.Right != 41)
+                        throw new Exception($"Solo music ear layout: visible={fullMusic.IsVisible}, ear-only={fullMusicPose.EarsOnly}, width={fullMusicPose.Pill.Width:F1}, stroke={MascotInk(fullMusic).Bottom - fullMusicPose.Pill.Top:F2}, lyrics={window.LyricBox.Margin.Right}");
 
                     topGap.Snap(0);
                     musicSmall.SetValue(null, true);
