@@ -110,11 +110,29 @@ struct PropVariant
     IntPtr _rest;
 }
 
+[ComVisible(true), Guid("657804FA-D6AD-4496-8A60-352752AF4F89"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+public interface IAudioEndpointVolumeCallback
+{
+    [PreserveSig] int OnNotify(IntPtr notification);
+}
+
+[ComVisible(true), ClassInterface(ClassInterfaceType.None)]
+public sealed class VolumeCallback : IAudioEndpointVolumeCallback
+{
+    internal event Action? Changed;
+
+    public int OnNotify(IntPtr notification)
+    {
+        Changed?.Invoke();
+        return 0;
+    }
+}
+
 [ComImport, Guid("5CDF2C82-841E-4546-9722-0CF74078229A"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
 interface IAudioEndpointVolume
 {
-    [PreserveSig] int RegisterControlChangeNotify(IntPtr notify);
-    [PreserveSig] int UnregisterControlChangeNotify(IntPtr notify);
+    [PreserveSig] int RegisterControlChangeNotify(IAudioEndpointVolumeCallback notify);
+    [PreserveSig] int UnregisterControlChangeNotify(IAudioEndpointVolumeCallback notify);
     [PreserveSig] int GetChannelCount(out uint count);
     [PreserveSig] int SetMasterVolumeLevel(float levelDb, ref Guid context);
     [PreserveSig] int SetMasterVolumeLevelScalar(float level, ref Guid context);

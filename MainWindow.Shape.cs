@@ -83,9 +83,9 @@ public partial class MainWindow
         }
         if (dragging) TuneDragSprings(true);
         UpdateBubbleTargets(compact);
-        SyncEq();
         UpdatePullHandleTargets();
         UpdateEdge();
+        SyncEq();
         _offsetY.Target = IsConcealed ? -(shape.Height + OffscreenMargin + Settings.Gap * 100.0 / Settings.Scale) : 0;
         _scale.Target = dragging ? 1 : _pressed ? (compact ? PressedScale : PressedOpenScale) : _hovered && compact ? HoverScale : 1;
         _bubbleScale.Target = _bubblePressed ? PressedScale : _bubbleHovered ? HoverScale : 1;
@@ -302,7 +302,7 @@ public partial class MainWindow
             EndGrowFromBubble();
         }
         ApplyShape();
-        return moving || IsLyricSettling;
+        return moving || IsLyricSettling || BassAnimating;
     }
 
     void ApplyShape()

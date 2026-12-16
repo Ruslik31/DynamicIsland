@@ -22,6 +22,8 @@ public sealed class RowList : StackPanel
     readonly Spring _shown = new(0), _squish = new(0);
     readonly FrameLoop _loop;
     Rect _rect = Rect.Empty;
+    Transform? _rowMotion;
+    internal bool FollowRowMotion { get; set; }
     bool _lit, _pressed;
 
     public RowList()
@@ -45,16 +47,19 @@ public sealed class RowList : StackPanel
         double shown = Math.Clamp(_shown.Value, 0, 1);
         if (shown < 0.005 || _rect.Width <= 1 || _rect.Height <= 1) return;
 
+        if (_rowMotion != null) dc.PushTransform(_rowMotion);
         Geometry pill = Squircle.Of(_rect, Radius);
         dc.DrawGeometry(_fill, null, pill);
 
         Rect rimRect = Rect.Inflate(_rect, -RimThickness / 2, -RimThickness / 2);
-        if (rimRect.Width <= 0 || rimRect.Height <= 0) return;
-
-        dc.PushOpacity(shown);
-        var pen = new Pen(RimBrush, RimThickness);
-        dc.DrawGeometry(null, pen, Squircle.Of(rimRect, Math.Max(Radius - RimThickness / 2, 0)));
-        dc.Pop();
+        if (rimRect.Width > 0 && rimRect.Height > 0)
+        {
+            dc.PushOpacity(shown);
+            var pen = new Pen(RimBrush, RimThickness);
+            dc.DrawGeometry(null, pen, Squircle.Of(rimRect, Math.Max(Radius - RimThickness / 2, 0)));
+            dc.Pop();
+        }
+        if (_rowMotion != null) dc.Pop();
     }
 
     public void FollowPointer()
@@ -85,6 +90,7 @@ public sealed class RowList : StackPanel
 
     void MoveTo(FrameworkElement row)
     {
+        if (FollowRowMotion) _rowMotion = row.RenderTransform;
         var parent = VisualTreeHelper.GetParent(row);
         double top = parent == this ? VisualTreeHelper.GetOffset(row).Y : row.TranslatePoint(default, this).Y;
         double bottom = top + row.RenderSize.Height;

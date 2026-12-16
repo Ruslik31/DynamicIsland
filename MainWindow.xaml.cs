@@ -40,7 +40,7 @@ public partial class MainWindow : Window
         [View.Charge] = new(230, 34, 17),
         [View.Headset] = new(320, 64, 29),
         [View.Focus] = new(236, 34, 17),
-        [View.Toast] = new(340, 68, 30),
+        [View.Toast] = new(TrackToastWidth, TrackToastHeight, 17),
         [View.Notice] = new(320, 64, 29),
         [View.Karaoke] = new(380, 400, 36),
         [View.MediaBig] = new(380, PlayerHeight, 40),
@@ -81,7 +81,7 @@ public partial class MainWindow : Window
     static readonly Dictionary<View, MediaSpot> MediaSpots = new()
     {
         [View.Media] = new(7, 6, 22, 13, 17, 21, 16, 0),
-        [View.Toast] = new(12, 12, 44, 20, 34, 23, 20, 0),
+        [View.Toast] = new(7, 6, 22, 12, 17, 19, 14, 0),
         [View.MediaBig] = new(20, 20, 64, 22, 52, 38, 26, 1),
     };
 
@@ -102,6 +102,7 @@ public partial class MainWindow : Window
     static readonly TimeSpan PausedMediaLinger = TimeSpan.FromSeconds(30);
     static TimeSpan CollapseDelay => Settings.CollapseDelayTime;
     static readonly TimeSpan LongCollapseDelay = TimeSpan.FromSeconds(2.5);
+    const double TrackToastWidth = 250, TrackToastHeight = 34;
     static readonly TimeSpan AwayDuration = TimeSpan.FromSeconds(5);
 
     readonly Dictionary<View, FrameworkElement> _views, _backdrops;
@@ -195,7 +196,7 @@ public partial class MainWindow : Window
         _springs =
         [
             _width, _height, _radius, _scale, _offsetY, _userScale, _topGap, _bubbleSplit, _bubbleScale, _bubbleGrow, _islandShift, _islandShiftY, _bubbleDrag, _bubbleDragY, _musicBubbleWidth, _bubbleMusic, _bubbleRecord, _bubbleTimer, _bubbleShelf, _bubbleUpdate, _shelfBubbleWidth, _normalTransition, _bottomMusicScale, _bottomMusicWidth,
-            _pullHandleAlpha, _pullHandleWidth, _pullHandleHeight, _pullHandleOffsetY, _pullHandleDriftX, _edgeShown, _edgePull,
+            _bassShown, _bassMusic, _bassClock, _bassGaze, _bassSleep, _pullHandleAlpha, _pullHandleWidth, _pullHandleHeight, _pullHandleOffsetY, _pullHandleDriftX, _edgeShown, _edgePull,
             _shelfScroll, _lookScroll, _updateNotesScroll, _volumeOvershoot, _moveX, _coverScale, _coverSnapX, _coverSnapY, _lyricSnapX, _lyricSnapY, .. _spotSprings,
         ];
         _timerTint = new SolidColorBrush(_orange.Color);
@@ -349,9 +350,11 @@ public partial class MainWindow : Window
     {
         CenterOnScreen();
         SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
+        if (!App.Preview) _audio.VolumeChanged += OnVolumeChanged;
         Application.Current.Exit += (_, _) =>
         {
             SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
+            _audio.VolumeChanged -= OnVolumeChanged;
             _ticker.Stop();
             _updateCheckTimer.Stop();
             _placeSearch.Cancel();
@@ -514,15 +517,28 @@ public partial class MainWindow : Window
         }
     }
 
+    int _volumePending;
+
+    void OnVolumeChanged()
+    {
+        if (Interlocked.Exchange(ref _volumePending, 1) != 0) return;
+        Dispatcher.InvokeAsync(() =>
+        {
+            Interlocked.Exchange(ref _volumePending, 0);
+            if (_ticker.IsEnabled) Safely(PollVolume);
+        });
+    }
+
     void OnTick()
     {
         _ticks++;
+        if (_bassShown.Target > 0) TickBass(_clock.Elapsed.TotalSeconds);
         if (App.Preview)
         {
             if (_ticks % ClockUpdateTicks == 0) UpdateVoiceTime();
             return;
         }
-        Safely(PollVolume);
+        if (!_audio.Listening || _ticks % ClockUpdateTicks == 0) Safely(PollVolume);
         if (_ticks % 5 == 0)
         {
             if (_view == View.Mixer) Safely(RefreshMixer);

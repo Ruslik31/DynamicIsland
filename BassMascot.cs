@@ -55,6 +55,7 @@ public sealed class BassMascot : FrameworkElement
     bool _activity, _playbackActive;
     internal bool CompactMusic { get; init; }
     internal bool PeeksAboveRim { get; init; }
+    internal bool ControlledPose { get; init; }
     Brush? _tint;
     internal Brush? Tint
     {
@@ -74,6 +75,7 @@ public sealed class BassMascot : FrameworkElement
         {
             if (_playbackActive == value) return;
             _playbackActive = value;
+            if (ControlledPose) return;
             PaintExpression(0);
         }
     }
@@ -111,7 +113,7 @@ public sealed class BassMascot : FrameworkElement
         };
         IsVisibleChanged += (_, _) =>
         {
-            if (AnimateExpressions && IsVisible && IsLoaded)
+            if (!ControlledPose && AnimateExpressions && IsVisible && IsLoaded)
             {
                 _idleClock.Restart();
                 _idleNext = 4;
@@ -125,14 +127,14 @@ public sealed class BassMascot : FrameworkElement
         };
         Loaded += (_, _) =>
         {
-            if (!AnimateExpressions || !IsVisible || _idleReady) return;
+            if (ControlledPose || !AnimateExpressions || !IsVisible || _idleReady) return;
             _idleClock.Restart();
             _idleReady = true;
             PaintExpression(0);
             _idleTick.Start();
         };
         Unloaded += (_, _) => StopIdle();
-        SizeChanged += (_, _) => PaintExpression(0);
+        SizeChanged += (_, _) => { if (!ControlledPose) PaintExpression(0); };
     }
 
     void StopIdle()
@@ -226,7 +228,7 @@ public sealed class BassMascot : FrameworkElement
             double angle = 6 * look + 3.2 * sway + 8 * g.Shake;
             x += 3.4 * look + 1.8 * sway + 2.4 * g.Shake;
             double y = mid - 1.5 + _pose.Sleep - pull.Lift + 3.1 * nod - 1.2 * g.Yawn;
-            double size = (PeeksAboveRim ? 1.12 : 1) - .19 * clock * (1 - pull.Stack) + .3 * pull.Zoom;
+            double size = (ControlledPose ? 1 - .05 * music : PeeksAboveRim ? 1.12 : 1) - .19 * clock * (1 - pull.Stack) + .3 * pull.Zoom;
             dc.PushTransform(_breath);
             var face = Matrix.Identity;
             face.Scale(size, size * (1 - .12 * nod));
@@ -250,8 +252,8 @@ public sealed class BassMascot : FrameworkElement
             BassGesture.Frame g = _pose.Gesture;
             double flick = Math.Max(0, side * g.Ear);
             double band = Band(side < 0 ? 0 : 4);
-            double fold = (PeeksAboveRim ? .12 : .42) * _pose.Sleep + .09 * _pose.Smile + .56 * g.Yawn +
-                (PeeksAboveRim ? .12 : .32) * playing * (1 - band) + .38 * flick;
+            double fold = (PeeksAboveRim && !ControlledPose ? .12 : .42) * _pose.Sleep + .09 * _pose.Smile + .56 * g.Yawn +
+                (PeeksAboveRim && !ControlledPose ? .12 : .32) * playing * (1 - band) + .38 * flick;
             if (side > 0) fold += .17 * _pose.Blink;
             fold = Math.Min(.86, fold);
             double h = room * (1 - fold);
@@ -259,7 +261,7 @@ public sealed class BassMascot : FrameworkElement
             MatrixTransform ear = side < 0 ? _leftEar : _rightEar;
             ear.Matrix = new Matrix(side * (10 + .5 * h) / 14, 0, 0, h / 8, side * tip, 0);
             dc.PushTransform(ear);
-            dc.DrawGeometry(Brushes.Black, PeeksAboveRim ? EarEdge : IdleEarEdge, Shell);
+            dc.DrawGeometry(Brushes.Black, PeeksAboveRim && !ControlledPose ? EarEdge : IdleEarEdge, Shell);
             dc.PushOpacity(.78);
             dc.DrawGeometry(Tint ?? (_pose.Music > .5 ? Bars : EarBlue), null, Inner);
             if (g.Tint > 0)
@@ -272,6 +274,9 @@ public sealed class BassMascot : FrameworkElement
             dc.Pop();
         }
     }
+
+    internal static double EyeBarHeight(double rest, double music, double level, double open) =>
+        (rest + music * (3 + 11 * level - rest)) * open;
 
     void DrawFace(DrawingContext dc, double music)
     {
@@ -307,7 +312,7 @@ public sealed class BassMascot : FrameworkElement
                 int band = n == 0 ? 0 : (side < 0 ? 2 : 3) + n;
                 double rest = n == 0 ? 11 : 5.5;
                 double level = Band(band);
-                double h = (rest + music * (6.5 + 9 * level - rest)) * open;
+                double h = EyeBarHeight(rest, music, level, open);
                 double x = side * (10 + 3.8 * n);
                 DrawBar(dc, x, h, music);
             }
@@ -327,7 +332,7 @@ public sealed class BassMascot : FrameworkElement
     void DrawBar(DrawingContext dc, double x, double height, double music)
     {
         var rect = new Rect(x - 1.35, -height / 2, 2.7, height);
-        if (music > .5 && !PeeksAboveRim && Meter?.Dots == true)
+        if (music > .5 && Meter?.Dots == true)
         {
             int dots = Math.Max(1, (int)Math.Round(height / 3.4));
             for (int i = 0; i < dots; i++)

@@ -82,10 +82,10 @@ sealed class ActivityService(Func<LiveTask[]>? sampleSource = null) : IDisposabl
             string folder = _folder;
             if (now >= _nextCheck && SHGetKnownFolderPath(in DownloadsId, 0x4000, IntPtr.Zero, out var current) == 0)
                 folder = current;
-            if (folder.Length > 0 && IsLocalFolder(folder)) tasks.AddRange(Downloads(folder, now));
+            if (folder.Length > 0) tasks.AddRange(Downloads(folder, now));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
-        return tasks.Take(12).ToArray();
+        return tasks.ToArray();
     }
 
     internal static List<LiveTask> ReadVisibleWindows(IntPtr desktop = default, uint? onlyProcess = null)
@@ -113,13 +113,6 @@ sealed class ActivityService(Func<LiveTask[]>? sampleSource = null) : IDisposabl
         if (desktop == IntPtr.Zero) EnumWindows(Collect, IntPtr.Zero);
         else EnumDesktopWindows(desktop, Collect, IntPtr.Zero);
         return tasks;
-    }
-
-    static bool IsLocalFolder(string folder)
-    {
-        if (folder.StartsWith(@"\\", StringComparison.Ordinal)) return false;
-        string? root = Path.GetPathRoot(folder);
-        return root != null && new DriveInfo(root).DriveType is DriveType.Fixed or DriveType.Removable;
     }
 
     static string? KindFor(string process) => process.ToLowerInvariant() switch
@@ -156,10 +149,9 @@ sealed class ActivityService(Func<LiveTask[]>? sampleSource = null) : IDisposabl
         {
             var options = new EnumerationOptions { IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint };
             foreach (var file in new DirectoryInfo(folder).EnumerateFiles("*", options)
-                         .Where(file => file.Extension.ToLowerInvariant() is ".crdownload" or ".part" or ".download")
-                         .Take(256))
+                         .Where(file => file.Extension.ToLowerInvariant() is ".crdownload" or ".part" or ".download"))
             {
-                if (_downloads.Count >= 256 || _disposed) break;
+                if (_disposed) break;
                 _downloads.TryAdd(file.Name, (file.Length, file.LastWriteTimeUtc));
             }
             if (now >= _nextCheck) _nextCheck = now + Recent;

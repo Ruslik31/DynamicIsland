@@ -9,9 +9,7 @@
         FontFamily="./Fonts/#SF Pro Text, SF Pro Text, Segoe UI Variable Display, Segoe UI" Foreground="White">
 
     <Window.Resources>
-        <DataTemplate x:Key="IdleBassMascot">
-            <local:BassMascot Width="65" Height="34" HorizontalAlignment="Right" IsHitTestVisible="False"/>
-        </DataTemplate>
+
 
         <SolidColorBrush x:Key="Dim" Color="#99FFFFFF"/>
         <SolidColorBrush x:Key="Orange" Color="#FF9F0A"/>
@@ -1154,7 +1152,14 @@
                 </Grid>
                 <Grid x:Name="IdleView" Width="118" Height="34" HorizontalAlignment="Center" VerticalAlignment="Top">
                     <local:Digits x:Name="IdleClock" Text="00:00" FontSize="13.5" FontWeight="SemiBold"
-                                  HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                  HorizontalAlignment="Center" VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5">
+                        <local:Digits.RenderTransform>
+                            <TransformGroup>
+                                <ScaleTransform x:Name="IdleClockScale"/>
+                                <TranslateTransform x:Name="IdleClockMove"/>
+                            </TransformGroup>
+                        </local:Digits.RenderTransform>
+                    </local:Digits>
                 </Grid>
 
                 <Grid x:Name="MediaView" Width="210" Height="34" HorizontalAlignment="Center" VerticalAlignment="Top">
@@ -1284,10 +1289,10 @@
                                HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,15,0"/>
                 </Grid>
 
-                <Grid x:Name="ToastView" Width="340" Height="68" HorizontalAlignment="Center" VerticalAlignment="Top">
-                    <StackPanel Margin="68,0,58,0" VerticalAlignment="Center">
-                        <TextBlock x:Name="ToastTitle" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-                        <TextBlock x:Name="ToastArtist" FontSize="12" Foreground="{StaticResource Dim}" Margin="0,1,0,0"
+                <Grid x:Name="ToastView" Width="250" Height="34" HorizontalAlignment="Center" VerticalAlignment="Top">
+                    <StackPanel Margin="36,0,39,0" VerticalAlignment="Center">
+                        <TextBlock x:Name="ToastTitle" FontSize="11.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock x:Name="ToastArtist" FontSize="10" Foreground="{StaticResource Dim}" Margin="0,1,0,0"
                                    TextTrimming="CharacterEllipsis"/>
                     </StackPanel>
                 </Grid>

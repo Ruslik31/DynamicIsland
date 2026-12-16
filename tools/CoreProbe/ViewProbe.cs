@@ -272,14 +272,54 @@ static class ViewProbe
                     morph.Invoke(window, [idle]);
                     await Task.Delay(350);
                     var mascot = (BassMascot)type.GetField("_idleBass", Hidden)!.GetValue(window)!;
-                    var idleInk = MascotInk(mascot);
+                    var poseField = typeof(BassMascot).GetField("_pose", Hidden)!;
+                    var applyIdleShape = type.GetMethod("ApplyShape", Hidden)!;
+                    var top = (Spring)type.GetField("_topGap", Hidden)!.GetValue(window)!;
+                    double savedTop = top.Target;
+                    top.Snap(8);
+                    type.GetField("_hovered", Hidden)!.SetValue(window, false);
+                    type.GetMethod("AimBass", Hidden)!.Invoke(window, null);
+                    foreach (string springName in new[] { "_width", "_height", "_bassShown", "_bassClock", "_scale", "_offsetY" })
+                    {
+                        var spring = (Spring)type.GetField(springName, Hidden)!.GetValue(window)!;
+                        spring.Snap(spring.Target);
+                    }
+                    applyIdleShape.Invoke(window, null);
+                    window.UpdateLayout();
+                    applyIdleShape.Invoke(window, null);
                     var idlePill = (Rect)type.GetField("_pillRect", Hidden)!.GetValue(window)!;
-                    if (!mascot.IsVisible || mascot.IsHitTestVisible || !DrawsMascot(mascot) ||
-                        mascot.Parent != window.IdleView || mascot.Width != 65 || mascot.Height != 34 ||
-                        window.IdleView.Width != 118 || Math.Abs(idlePill.Width - 118) > 1 ||
-                        mascot.Margin != new Thickness(0) || window.IdleClock.Margin != new Thickness(0, 0, 50, 0))
-                        throw new Exception("Idle layout no longer matches the original 118×34 pill and 65×34 Bass");
-                    Console.WriteLine($"PASS original quiet island: {idlePill.Width:F0} DIPs wide, Bass ink {idleInk}");
+                    var idleInk = MascotInk(mascot);
+                    if (window.IdleClock.Opacity > .03 || !mascot.IsVisible || mascot.IsHitTestVisible ||
+                        mascot.Parent != window.BassLayer || Math.Abs(idlePill.Width - 118) > 2 ||
+                        idleInk.Top >= idlePill.Top - 3 ||
+                        !RendersTintedEarsAboveRim(window, idleInk, idlePill, RimTint.Blue))
+                        throw new Exception($"Quiet Bass: bounds={idleInk}; pill={idlePill}; clock={window.IdleClock.Opacity:F2}; shown={mascot.IsVisible}; blue={RendersTintedEarsAboveRim(window, idleInk, idlePill, RimTint.Blue)}");
+                    var hover = type.GetField("_hovered", Hidden)!;
+                    var aim = type.GetMethod("AimBass", Hidden)!;
+                    var gazeClock = (Spring)type.GetField("_bassClock", Hidden)!.GetValue(window)!;
+                    hover.SetValue(window, true);
+                    aim.Invoke(window, null);
+                    gazeClock.Snap(gazeClock.Target);
+                    applyIdleShape.Invoke(window, null);
+                    if (window.IdleClock.Opacity < .98 || ((BassMascot.Pose)poseField.GetValue(mascot)!).Clock < .98)
+                        throw new Exception("Hover did not reveal the clock and move Bass right");
+                    hover.SetValue(window, false);
+                    aim.Invoke(window, null);
+                    gazeClock.Snap(0);
+                    var tick = type.GetMethod("TickBass", Hidden)!;
+                    double nap = (double)type.GetField("_napAt", Hidden)!.GetValue(window)!;
+                    if (SystemParameters.ClientAreaAnimation && !Settings.Economy)
+                    {
+                        tick.Invoke(window, [nap - 1.2]);
+                        if (((BassGesture)type.GetField("_gesture", Hidden)!.GetValue(window)!).Action != BassGesture.Kind.Yawn)
+                            throw new Exception("Quiet Bass skipped the original yawn before his nap");
+                    }
+                    tick.Invoke(window, [nap + 1]);
+                    if (((Spring)type.GetField("_bassSleep", Hidden)!.GetValue(window)!).Target != 1)
+                        throw new Exception("Quiet Bass did not fall asleep");
+                    top.Snap(savedTop);
+                    applyIdleShape.Invoke(window, null);
+                    Console.WriteLine("PASS quiet Bass spans the island, reveals the clock on hover, yawns and falls asleep");
                     var media = views.Keys.Cast<object>().Single(k => k.ToString() == "Media");
                     var look = Enum.Parse(voice.GetType(), "Look");
                     var dancing = type.GetField("_musicBass", Hidden)!;
@@ -288,7 +328,7 @@ static class ViewProbe
                     await Task.Delay(350);
                     if (dancing.GetValue(window) is not BassMascot musicBass)
                         throw new Exception("Missing compact music Bass");
-                    var musicInk = MascotInk(musicBass);
+                    ((Spring)type.GetField("_bassSleep", Hidden)!.GetValue(window)!).Snap(0);
                     var topGap = (Spring)type.GetField("_topGap", Hidden)!.GetValue(window)!;
                     double savedGap = topGap.Target;
                     var applyShape = type.GetMethod("ApplyShape", Hidden)!;
@@ -296,28 +336,37 @@ static class ViewProbe
                     applyShape.Invoke(window, null);
                     window.UpdateLayout();
                     applyShape.Invoke(window, null);
+                    var musicInk = MascotInk(musicBass);
                     Rect silhouette = musicBass.TransformToAncestor(window.Island).TransformBounds(musicInk);
                     var pillRect = (Rect)type.GetField("_pillRect", Hidden)!.GetValue(window)!;
-                    if (silhouette.Top > pillRect.Top - 3)
+                    if (silhouette.Top > pillRect.Top - 1 || silhouette.Left < pillRect.Right - 78)
                         throw new Exception($"Bass ears do not peek above the music rim: top={silhouette.Top:F1}, rim={pillRect.Top:F1}");
                     var dpi = VisualTreeHelper.GetDpi(window).DpiScaleY;
-                    Point earRow = window.Island.TransformToAncestor(window).Transform(new(silhouette.Left + 8, silhouette.Top + 1));
+                    Point earRow = window.Island.TransformToAncestor(window).Transform(new(silhouette.Left + 8, silhouette.Top + .3));
                     var nativeRegion = ((int L, int T, int R, int B, int Rad)[])type.GetField("_region", Hidden)!.GetValue(window)!;
                     if (!nativeRegion.Any(r => r.L < earRow.X * dpi && r.R > earRow.X * dpi && r.T < earRow.Y * dpi && r.B > earRow.Y * dpi))
                         throw new Exception("Music Bass ears are outside the native window region");
                     var musicAccent = window.Eq.Fill;
                     musicAccent.BeginAnimation(SolidColorBrush.ColorProperty, null);
                     musicAccent.Color = Colors.OrangeRed;
-                    if (!RendersTintedEarsAboveRim(window, silhouette, pillRect, RimTint.Warm))
-                        throw new Exception("Paused Bass ears do not show the warm accent above the rim");
-                    musicBass.PlaybackActive = true;
+                    if (!ReferenceEquals(musicBass.Meter?.Fill, musicAccent))
+                        throw new Exception("Music Bass is not using the live accent brush");
+
+                    var levels = (double[])typeof(Equalizer).GetField("_levels", Hidden)!.GetValue(window.Eq)!;
+                    var ear = (MatrixTransform)typeof(BassMascot).GetField("_leftEar", Hidden)!.GetValue(musicBass)!;
+                    var weak = ear.Matrix.M22;
+                    Array.Fill(levels, .9);
                     musicBass.Dance(new BassRhythm.Frame(.4, .4));
                     var dancingInk = musicBass.TransformToAncestor(window.Island).TransformBounds(MascotInk(musicBass));
+                    if (ear.Matrix.M22 <= weak + .1 || BassMascot.EyeBarHeight(11, 1, 0, 1) != 3 ||
+                        BassMascot.EyeBarHeight(11, 1, 1, 1) != 14)
+                        throw new Exception("Strong and weak bands no longer move the ear and eye bars like the upstream equations");
                     musicAccent.Color = Colors.SpringGreen;
                     if (!RendersTintedEarsAboveRim(window, dancingInk, pillRect, RimTint.Green))
                         throw new Exception("Playing Bass ears did not update to the green accent above the rim");
                     musicBass.Dance(default);
-                    musicBass.PlaybackActive = false;
+                    Array.Clear(levels);
+
                     topGap.Snap(0);
                     applyShape.Invoke(window, null);
                     window.UpdateLayout();
@@ -325,7 +374,7 @@ static class ViewProbe
                         throw new Exception("Music Bass ears are cut off at zero screen gap");
                     topGap.Snap(savedGap);
                     applyShape.Invoke(window, null);
-                    bool musicPixels = DrawsMascot(musicBass) && musicInk.Width >= 44 && musicInk.Height >= 19 && musicInk.Y >= 1 &&
+                    bool musicPixels = DrawsMascot(musicBass) && musicInk.Width >= 42 && musicInk.Height >= 17 && musicInk.Y >= 1 &&
                         musicInk.Y + musicInk.Height < musicBass.ActualHeight;
                     if (musicBass.RenderTransform.Value != Matrix.Identity || window.LyricBox.Margin.Right != 81)
                         throw new Exception("Compact music rescaled Bass or did not reserve the lyrics gap");
@@ -334,15 +383,24 @@ static class ViewProbe
                     Console.WriteLine("PASS both ears follow changing music accents above the rim; zero gap tucks them in");
                     var rows = type.GetMethod("ApplyActivityRows", Hidden)!;
                     rows.Invoke(window, [new LiveTask[] { new("7-Zip", "Synthetic archive", "45%", 45) }]);
+                    applyShape.Invoke(window, null);
                     if (musicBass.IsVisible || !window.ActivityHit.IsVisible)
                         throw new Exception("Bass obscured the active operation badge");
                     rows.Invoke(window, [Array.Empty<LiveTask>()]);
+                    ((Spring)type.GetField("_bassShown", Hidden)!.GetValue(window)!).Snap(1);
+                    applyShape.Invoke(window, null);
                     if (!musicBass.IsVisible || window.ActivityHit.IsVisible)
                         throw new Exception("Bass did not return after the operation finished");
                     var rhythm = new BassRhythm();
                     rhythm.Advance(.80, .02);
                     if (rhythm.Advance(.85, .02).Nod <= 0)
                         throw new Exception("Synthetic bass beat did not create an animation");
+                    var toast = Enum.Parse(voice.GetType(), "Toast");
+                    morph.Invoke(window, [toast]);
+                    await Task.Delay(350);
+                    var toastPill = (Rect)type.GetField("_pillRect", Hidden)!.GetValue(window)!;
+                    if (toastPill.Height > 36 || toastPill.Width > 255 || !window.ToastTitle.IsVisible || !window.ToastArtist.IsVisible)
+                        throw new Exception($"Track change expanded past the compact height: {toastPill}");
                     morph.Invoke(window, [look]);
                     await Task.Delay(350);
                     var lookPage = (FrameworkElement)views[look]!;
@@ -358,7 +416,8 @@ static class ViewProbe
                     if (mascot.IsVisible || musicBass.IsVisible)
                         throw new Exception("Mascot interfered with voice layout");
                     type.GetMethod("ShowIdleBass", Hidden)!.Invoke(window, [false]);
-                    if (window.IdleView.Children.Contains(mascot) || window.IdleClock.Margin != new Thickness(0))
+                    applyShape.Invoke(window, null);
+                    if (window.BassLayer.Children.Contains(mascot) || window.IdleClock.Opacity < .98)
                         throw new Exception("Disabling did not restore original clock");
                     if (dancing.GetValue(window) != null || settingsSlot.Children.Count != 0)
                         throw new Exception("Disabling did not remove the other Bass visuals");

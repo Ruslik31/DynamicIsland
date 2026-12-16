@@ -55,6 +55,8 @@ public partial class MainWindow
     {
         string title = _media.HasTrack ? _media.Name : "";
         bool newTrack = title.Length > 0 && (title != _lastTitle || _media.Artist != _lastArtist);
+        if (title.Length > 0 && _lastTitle.Length > 0 && (newTrack || _media.Source != _source))
+            QueueBassShake();
         _lastArtist = _media.Artist;
         _lastTitle = title;
 
@@ -233,7 +235,8 @@ public partial class MainWindow
     void SyncEq()
     {
         _spectrum.Active = IsEqVisible && _media.IsPlaying && !Settings.Economy;
-        SyncMusicBass();
+        AimBass();
+        if (!ShowingMusicBass || !_media.IsPlaying) AdvanceMusicBass(false, 0);
         Eq.SetVisible(!Settings.GameMode && !ShowingActivityRing && !ShowingMusicBass);
         ActivityHit.SetVisible(ShowingActivityRing);
         BubbleEq.SetVisible(!Settings.GameMode);
@@ -256,6 +259,8 @@ public partial class MainWindow
 
         bool moving = Eq.Tick(bands, level, playing, now, dt);
         AdvanceMusicBass(playing, dt);
+        // The eye bars follow the spectrum even when the beat detector does not trigger a dance.
+        if (moving && _musicBass is { IsVisible: true } beat) beat.InvalidateVisual();
         if (BubbleMusicShown)
         {
             if (BubbleEq.IsVisible) moving |= BubbleEq.Tick(bands, level, playing, now, dt);

@@ -18,6 +18,15 @@ sealed class AudioService : IDisposable
 
     public readonly record struct Output(string Kind, string Name, bool Headphones, Guid Container);
 
+    readonly VolumeCallback _callback = new();
+    bool _registered;
+    internal bool Listening => _registered;
+    internal event Action? VolumeChanged
+    {
+        add => _callback.Changed += value;
+        remove => _callback.Changed -= value;
+    }
+
     IAudioEndpointVolume? _volume;
     IAudioMeterInformation? _meter;
     DateTime _checkedAt = DateTime.MinValue;
@@ -212,6 +221,7 @@ sealed class AudioService : IDisposable
                 {
                     ReleaseDevice();
                     _volume = device.Activate<IAudioEndpointVolume>();
+                    if (_volume != null) _registered = _volume.RegisterControlChangeNotify(_callback) == 0;
                     _meter = device.Activate<IAudioMeterInformation>();
                     Device = Describe(device);
                     if (_initialized && id != _deviceId) _switchedTo = Device;
@@ -252,6 +262,8 @@ sealed class AudioService : IDisposable
 
     void ReleaseDevice()
     {
+        if (_registered) _volume?.UnregisterControlChangeNotify(_callback);
+        _registered = false;
         if (_volume != null) Marshal.ReleaseComObject(_volume);
         if (_meter != null) Marshal.ReleaseComObject(_meter);
         _volume = null;

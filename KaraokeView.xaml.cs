@@ -36,7 +36,7 @@ public partial class KaraokeView : UserControl
     public KaraokeView()
     {
         InitializeComponent();
-
+        Rows.FollowRowMotion = true;
         _loop = new FrameLoop(Step);
         Scroll.SizeChanged += (_, _) => RefreshEdges();
         Rows.SizeChanged += (_, _) => RefreshEdges();

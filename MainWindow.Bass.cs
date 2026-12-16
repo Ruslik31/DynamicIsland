@@ -92,27 +92,28 @@ public partial class MainWindow
     {
         if (enabled && _idleBass == null)
         {
-            _idleBass = (BassMascot)((DataTemplate)Resources["IdleBassMascot"]).LoadContent();
-            IdleView.Children.Add(_idleBass);
+            _idleBass = new BassMascot { Width = HostWidth, Height = HostHeight, ControlledPose = true,
+                IsHitTestVisible = false, Visibility = Visibility.Collapsed };
+            BassLayer.Children.Add(_idleBass);
             _musicBass = new BassMascot
             {
                 Width = BassBadgeWidth, Height = 34 + BassMascot.RimHeadroom,
-                CompactMusic = true, PeeksAboveRim = true, Meter = Eq,
+                CompactMusic = true, PeeksAboveRim = true, ControlledPose = true, Meter = Eq,
                 IsHitTestVisible = false, Visibility = Visibility.Collapsed
             };
             BassLayer.Children.Add(_musicBass);
         }
         else if (!enabled && _idleBass != null)
         {
-            IdleView.Children.Remove(_idleBass);
+            BassLayer.Children.Remove(_idleBass);
             _idleBass = null;
             if (_musicBass != null) BassLayer.Children.Remove(_musicBass);
             _musicBass = null;
         }
         bool showIdle = _idleBass != null && !Settings.GameMode;
 
-        _idleBass?.SetVisible(showIdle);
-        IdleClock.Margin = showIdle ? new Thickness(0, 0, 50, 0) : new Thickness(0);
+
+
         var lyricMargin = new Thickness(36, 0, showIdle ? 81 : 41, 0);
         if (LyricBox.Margin != lyricMargin)
         {
@@ -140,22 +141,6 @@ public partial class MainWindow
                 Child = new BassMascot { Width = BassBadgeWidth, Height = 34, AnimateExpressions = false, IsHitTestVisible = false },
                 Stretch = Stretch.Uniform, IsHitTestVisible = false
             });
-    }
-
-    void SyncMusicBass()
-    {
-        if (_musicBass != null)
-        {
-            _musicBass.PlaybackActive = _media.IsPlaying;
-            bool visible = ShowingMusicBass;
-            if ((_musicBass.Visibility == Visibility.Visible) != visible)
-            {
-                _musicBass.SetVisible(visible);
-                StartShapeLoop();
-            }
-        }
-        if (!ShowingMusicBass || !_media.IsPlaying || !SystemParameters.ClientAreaAnimation ||
-            Settings.Economy || Settings.GameMode) AdvanceMusicBass(false, 0);
     }
 
     void AdvanceMusicBass(bool playing, double dt)
@@ -188,18 +173,18 @@ public partial class MainWindow
         if (_discordBass is { } callBass && (callBass.Visibility == Visibility.Visible) != voice)
             callBass.SetVisible(voice);
 
-        BassMascot? active = voice ? _discordBass : _musicBass;
-        if (active is not { IsVisible: true } bass) return;
         const double headroom = BassMascot.RimHeadroom;
-        double inset = _view == View.VoiceBig ? 16 : 8;
-        double left = pill.Right - bass.Width - inset;
-
-        // The window starts at the monitor edge. With a small top gap, tuck the ears
-        // inside instead of letting the monitor crop them.
         var toWindow = Island.TransformToAncestor(this);
         double rimY = toWindow.Transform(pill.TopLeft).Y;
         double unit = (toWindow.Transform(new Point(pill.Left, pill.Top + headroom)).Y - rimY) / headroom;
-        double exposed = Math.Clamp((rimY - .5) / Math.Max(unit, MinScale), 0, headroom);
+        double room = Math.Clamp((rimY - .5) / Math.Max(unit, MinScale), 0, 20);
+        PlaceAnimatedBass(pill, room);
+
+        BassMascot? active = voice ? _discordBass : _musicBass;
+        if (active is not { IsVisible: true } bass) return;
+        double inset = _view == View.VoiceBig ? 16 : 8;
+        double left = pill.Right - bass.Width - inset;
+        double exposed = Math.Min(room, headroom);
         Canvas.SetLeft(bass, left);
         Canvas.SetTop(bass, pill.Top - exposed);
 

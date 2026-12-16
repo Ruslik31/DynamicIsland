@@ -18,7 +18,7 @@ public partial class MainWindow
     bool IsConcealed => !_ringing && (_hiddenByFullscreen || _sentAway || _atEdge);
     bool CanHideAtEdge => !App.Preview && Settings.AutoHide && !_hovered && !_bubbleHovered &&
         _grab == Grab.None && _panel == Panel.None && _transientView == null && !_dragOver &&
-        !_ringing && !ShowsVoice && !HasActivity && !_pickingFiles && !_pickingArea && _forcedView == null && _view != View.Loading;
+        !_ringing && !_pickingFiles && !_pickingArea && _forcedView == null && _view != View.Loading;
 
     internal static Native.Display? ChooseDisplay(Native.Display[] screens, string preference, IntPtr active, IntPtr? last)
     {
