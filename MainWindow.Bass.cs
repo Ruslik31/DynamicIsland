@@ -7,6 +7,7 @@ namespace DynamicIsland;
 public partial class MainWindow
 {
     const double BassBadgeWidth = 70, IdleWidthWithBass = 148;
+    Rect _musicBassOverhang = Rect.Empty;
     static MainWindow() => BassMascot.AllowMotion = () => !Settings.GameMode && !Settings.Economy;
 
     BassMascot? _idleBass, _musicBass;
@@ -65,16 +66,17 @@ public partial class MainWindow
             IdleView.Children.Add(_idleBass);
             _musicBass = new BassMascot
             {
-                Width = BassBadgeWidth, Height = 34, CompactMusic = true, Meter = Eq,
+                Width = BassBadgeWidth, Height = 34 + BassMascot.RimHeadroom,
+                CompactMusic = true, PeeksAboveRim = true, Meter = Eq,
                 IsHitTestVisible = false, Visibility = Visibility.Collapsed
             };
-            Shared.Children.Add(_musicBass);
+            MusicBassLayer.Children.Add(_musicBass);
         }
         else if (!enabled && _idleBass != null)
         {
             IdleView.Children.Remove(_idleBass);
             _idleBass = null;
-            if (_musicBass != null) Shared.Children.Remove(_musicBass);
+            if (_musicBass != null) MusicBassLayer.Children.Remove(_musicBass);
             _musicBass = null;
         }
         bool showIdle = _idleBass != null && !Settings.GameMode;
@@ -115,7 +117,12 @@ public partial class MainWindow
         if (_musicBass != null)
         {
             _musicBass.PlaybackActive = _media.IsPlaying;
-            _musicBass.SetVisible(ShowingMusicBass);
+            bool visible = ShowingMusicBass;
+            if ((_musicBass.Visibility == Visibility.Visible) != visible)
+            {
+                _musicBass.SetVisible(visible);
+                StartShapeLoop();
+            }
         }
         if (!ShowingMusicBass || !_media.IsPlaying || !SystemParameters.ClientAreaAnimation ||
             Settings.Economy || Settings.GameMode) AdvanceMusicBass(false, 0);
@@ -140,8 +147,21 @@ public partial class MainWindow
 
     void PlaceMusicBass(Rect pill)
     {
-        if (_musicBass == null) return;
-        Canvas.SetLeft(_musicBass, pill.Right - _musicBass.Width - 8);
-        Canvas.SetTop(_musicBass, _barsCenterY.Value - _musicBass.Height / 2);
+        _musicBassOverhang = Rect.Empty;
+        if (_musicBass is not { IsVisible: true } bass) return;
+        const double headroom = BassMascot.RimHeadroom;
+        double left = pill.Right - bass.Width - 8;
+
+        // The window starts at the monitor edge. With a small top gap, tuck the ears
+        // inside instead of letting the monitor crop them.
+        var toWindow = Island.TransformToAncestor(this);
+        double rimY = toWindow.Transform(pill.TopLeft).Y;
+        double unit = (toWindow.Transform(new Point(pill.Left, pill.Top + headroom)).Y - rimY) / headroom;
+        double exposed = Math.Clamp((rimY - .5) / Math.Max(unit, MinScale), 0, headroom);
+        Canvas.SetLeft(bass, left);
+        Canvas.SetTop(bass, pill.Top - exposed);
+
+        // Only add the narrow ear strip to the native region, not a second hit target.
+        if (exposed > 0) _musicBassOverhang = new Rect(left + 8, pill.Top - exposed, bass.Width - 16, exposed);
     }
 }

@@ -405,6 +405,7 @@ public partial class MainWindow
         // Rendering runs before WPF arranges the new Border.Width/Height.
         // Clip the HWND to the same geometry the body will draw this frame.
         AddRegion(Island, _pillRect, Pill.CornerRadius.TopLeft, pieces, dpi);
+        AddRegion(Island, _musicBassOverhang, 0, pieces, dpi);
         if (Bubble.IsVisible) RegionPiece(Bubble, Bubble.RenderSize.Height / 2, pieces, dpi);
         if (BottomMusic.IsVisible) RegionPiece(BottomMusic, BottomMusic.RenderSize.Height / 2, pieces, dpi);
         if (PullHandle.IsVisible) RegionPiece(PullHandle, PullHandle.RenderSize.Height / 2, pieces, dpi);

@@ -28,6 +28,27 @@ static class ViewProbe
         return pixels.Where((value, i) => i % 4 == 3 && value >= 18).Any();
     }
 
+    static bool RendersBlueEarsAboveRim(MainWindow window, Rect silhouette, Rect pill)
+    {
+        var toWindow = window.Island.TransformToAncestor(window);
+        Rect ears = toWindow.TransformBounds(new Rect(silhouette.Left, silhouette.Top, silhouette.Width, pill.Top - silhouette.Top));
+        int width = (int)Math.Ceiling(window.ActualWidth), height = (int)Math.Ceiling(window.ActualHeight);
+        var image = new System.Windows.Media.Imaging.RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+        image.Render(window);
+        int x = (int)Math.Floor(ears.Left), y = (int)Math.Floor(ears.Top);
+        int w = (int)Math.Ceiling(ears.Right) - x, h = (int)Math.Floor(ears.Bottom) - y;
+        var pixels = new byte[w * h * 4];
+        image.CopyPixels(new Int32Rect(x, y, w, h), pixels, w * 4, 0);
+        bool left = false, right = false;
+        for (int i = 0; i < pixels.Length; i += 4)
+        {
+            if (pixels[i + 3] < 30 || pixels[i] < pixels[i + 2] + 24) continue;
+            if (i / 4 % w < w / 2) left = true;
+            else right = true;
+        }
+        return left && right;
+    }
+
     public static int Run()
     {
         var app = new App();
@@ -243,12 +264,45 @@ static class ViewProbe
                     if (dancing.GetValue(window) is not BassMascot musicBass)
                         throw new Exception("Missing compact music Bass");
                     var musicInk = MascotInk(musicBass);
+                    var topGap = (Spring)type.GetField("_topGap", Hidden)!.GetValue(window)!;
+                    double savedGap = topGap.Target;
+                    var applyShape = type.GetMethod("ApplyShape", Hidden)!;
+                    topGap.Snap(8);
+                    applyShape.Invoke(window, null);
+                    window.UpdateLayout();
+                    applyShape.Invoke(window, null);
+                    Rect silhouette = musicBass.TransformToAncestor(window.Island).TransformBounds(musicInk);
+                    var pillRect = (Rect)type.GetField("_pillRect", Hidden)!.GetValue(window)!;
+                    if (silhouette.Top > pillRect.Top - 3)
+                        throw new Exception($"Bass ears do not peek above the music rim: top={silhouette.Top:F1}, rim={pillRect.Top:F1}");
+                    var dpi = VisualTreeHelper.GetDpi(window).DpiScaleY;
+                    Point earRow = window.Island.TransformToAncestor(window).Transform(new(silhouette.Left + 8, silhouette.Top + 1));
+                    var nativeRegion = ((int L, int T, int R, int B, int Rad)[])type.GetField("_region", Hidden)!.GetValue(window)!;
+                    if (!nativeRegion.Any(r => r.L < earRow.X * dpi && r.R > earRow.X * dpi && r.T < earRow.Y * dpi && r.B > earRow.Y * dpi))
+                        throw new Exception("Music Bass ears are outside the native window region");
+                    if (!RendersBlueEarsAboveRim(window, silhouette, pillRect))
+                        throw new Exception("WPF clipped the blue ear pixels above the rim");
+                    musicBass.PlaybackActive = true;
+                    musicBass.Dance(new BassRhythm.Frame(.4, .4));
+                    var dancingInk = musicBass.TransformToAncestor(window.Island).TransformBounds(MascotInk(musicBass));
+                    if (!RendersBlueEarsAboveRim(window, dancingInk, pillRect))
+                        throw new Exception("Music playback lost the blue ears above the rim");
+                    musicBass.Dance(default);
+                    musicBass.PlaybackActive = false;
+                    topGap.Snap(0);
+                    applyShape.Invoke(window, null);
+                    window.UpdateLayout();
+                    if (musicBass.TranslatePoint(new Point(0, musicInk.Top), window).Y < 0)
+                        throw new Exception("Music Bass ears are cut off at zero screen gap");
+                    topGap.Snap(savedGap);
+                    applyShape.Invoke(window, null);
                     bool musicPixels = DrawsMascot(musicBass) && musicInk.Width >= 44 && musicInk.Height >= 19 && musicInk.Y >= 1 &&
                         musicInk.Y + musicInk.Height < musicBass.ActualHeight;
                     if (musicBass.RenderTransform.Value != Matrix.Identity || window.LyricBox.Margin.Right != 81)
                         throw new Exception("Compact music rescaled Bass or did not reserve the lyrics gap");
                     if (!musicBass.IsVisible || window.Eq.IsVisible || musicBass.IsHitTestVisible || !musicPixels)
                         throw new Exception($"Bass not drawn in compact music: visible={musicBass.IsVisible}, eq={window.Eq.IsVisible}, hit={musicBass.IsHitTestVisible}, pixels={musicPixels}, size={musicBass.RenderSize}, pose={typeof(BassMascot).GetField("_pose", Hidden)!.GetValue(musicBass)}, parent={window.Shared.Visibility}, x={System.Windows.Controls.Canvas.GetLeft(musicBass)}, y={System.Windows.Controls.Canvas.GetTop(musicBass)}");
+                    Console.WriteLine("PASS both blue ears render above the native music rim when paused and playing; zero gap tucks them in");
                     var rows = type.GetMethod("ApplyActivityRows", Hidden)!;
                     rows.Invoke(window, [new LiveTask[] { new("7-Zip", "Synthetic archive", "45%", 45) }]);
                     if (musicBass.IsVisible || !window.ActivityHit.IsVisible)
