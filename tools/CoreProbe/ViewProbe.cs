@@ -110,6 +110,67 @@ static class ViewProbe
                     app.Shutdown();
                     return;
                 }
+                if (Environment.GetCommandLineArgs().Contains("--lazy-pages"))
+                {
+                    var viewType = voice.GetType();
+                    object Key(string name) => Enum.Parse(viewType, name);
+                    string[] pages = ["Settings", "Look", "Lyrics", "Update"];
+                    if (pages.Any(name => views.Contains(Key(name))))
+                        throw new Exception("Settings pages were allocated at startup");
+                    type.GetMethod("UpdateSwitches", Hidden)!.Invoke(window, [false]);
+                    type.GetMethod("RefreshLookPage", Hidden)!.Invoke(window, null);
+                    var refreshUpdate = type.GetMethod("RefreshUpdatePage", Hidden)!;
+                    var updater = type.GetField("_updater", Hidden)!.GetValue(window)!;
+                    typeof(Updater).GetProperty(nameof(Updater.State))!.SetValue(updater, Updater.Stage.Loading);
+                    typeof(Updater).GetProperty(nameof(Updater.Percent))!.SetValue(updater, 42);
+                    typeof(Updater).GetProperty(nameof(Updater.LatestVersion))!.SetValue(updater, new Version(1, 7, 9));
+                    refreshUpdate.Invoke(window, null);
+                    if (window.LoadingText.Text != "42%") throw new Exception("Compact progress depends on the update page");
+                    typeof(Updater).GetProperty(nameof(Updater.State))!.SetValue(updater, Updater.Stage.Available);
+                    typeof(Updater).GetProperty(nameof(Updater.Notes))!.SetValue(updater, new[] { "Offline test note" });
+                    refreshUpdate.Invoke(window, null);
+                    type.GetMethod("SyncAccent", Hidden)!.Invoke(window, [false]);
+                    if (pages.Any(name => views.Contains(Key(name))))
+                        throw new Exception("Background refresh allocated an unopened page");
+                    Console.WriteLine("PASS compact startup and background events leave four settings pages uncreated");
+
+                    var expected = new Dictionary<string, string>()
+                    {
+                        ["Settings"] = "MusicSwitch", ["Look"] = "SizeSlider",
+                        ["Lyrics"] = "SourceChips", ["Update"] = "UpdateVersion"
+                    };
+                    var opened = new Dictionary<string, FrameworkElement>();
+                    foreach (var name in new[] { "Settings", "Lyrics", "Settings", "Update", "Settings", "Look", "Settings", "Look" })
+                    {
+                        var key = Key(name);
+                        morph.Invoke(window, [key]);
+                        await Task.Delay(350);
+                        var card = (FrameworkElement)views[key]!;
+                        if (!card.IsVisible || card.Opacity <= 0 || card.FindName(expected[name]) == null)
+                            throw new Exception("Lazy page did not render or resolve names: " + name);
+                        if (!opened.TryAdd(name, card) && !ReferenceEquals(opened[name], card))
+                            throw new Exception("Reopening created a duplicate page: " + name);
+                        foreach (var unopened in pages.Except(opened.Keys))
+                            if (views.Contains(Key(unopened))) throw new Exception(name + " also created " + unopened);
+                    }
+                    Console.WriteLine("PASS all settings pages open, resolve names and reuse their view on return");
+                    if (opened["Look"].FindName("SizeSlider") is not Scrubber size || size.Value != Settings.Scale)
+                        throw new Exception("Appearance did not load persisted scale");
+                    var sources = (System.Windows.Controls.Primitives.UniformGrid)opened["Lyrics"].FindName("SourceChips");
+                    for (int i = 0; i < sources.Children.Count; i++)
+                        if (((System.Windows.Controls.Primitives.ToggleButton)sources.Children[i]).IsChecked !=
+                            Settings.LyricSources.HasFlag((LyricSource)(1 << i)))
+                            throw new Exception("Lyrics page did not load source selection");
+                    if (opened["Update"].FindName("UpdateNotesText") is not System.Windows.Controls.TextBlock notes ||
+                        !notes.Text.Contains("Offline test note") ||
+                        opened["Settings"].FindName("UpdateText") is not System.Windows.Controls.TextBlock badge ||
+                        badge.Text != "v1.7.9")
+                        throw new Exception("Lazy update controls did not pick up the prior background result");
+                    Console.WriteLine("PASS persisted settings and background update state hydrate on first open");
+                    finished = true;
+                    app.Shutdown();
+                    return;
+                }
                 if (Environment.GetCommandLineArgs().Contains("--frames"))
                 {
                     var small = views.Keys.Cast<object>().Single(k => k.ToString() == "Voice");
@@ -156,7 +217,7 @@ static class ViewProbe
                     app.Shutdown();
                     return;
                 }
-                foreach (var key in views.Keys.Cast<object>().Where(k => !k.Equals(voice)).Append(voice))
+                foreach (var key in Enum.GetValues(voice.GetType()).Cast<object>().Where(k => !k.Equals(voice)).Append(voice))
                 {
                     morph.Invoke(window, [key]);
                     await Task.Delay(200);

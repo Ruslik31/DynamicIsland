@@ -512,6 +512,404 @@
             </Canvas>
 
             <Grid x:Name="Host">
+                <Grid.Resources>
+                    <DataTemplate x:Key="LazySettings">
+                        <Grid x:Name="SettingsView" Width="320" Height="460" HorizontalAlignment="Center" VerticalAlignment="Top">
+                            <local:RowList Margin="10,8,10,0">
+                                <Button Style="{StaticResource BackButton}" Content="НАСТРОЙКИ" Click="SettingsBack_Click"/>
+                                <Button Style="{StaticResource RowButton}" Click="Music_Click">
+                                    <Grid>
+                                        <local:Icon Style="{StaticResource RowIcon}" Kind="Note"/>
+                                        <TextBlock Style="{StaticResource RowLabel}" Text="Музыкальный плеер"/>
+                                        <local:Toggle x:Name="MusicSwitch" Style="{StaticResource RowSwitch}"/>
+                                    </Grid>
+                                </Button>
+                                <Button Style="{StaticResource RowButton}" Click="LyricsRow_Click">
+                                    <Grid>
+                                        <local:Icon Style="{StaticResource RowIcon}" Kind="Quote"/>
+                                        <TextBlock Style="{StaticResource RowLabel}" Text="Текст песен"/>
+                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                            <TextBlock x:Name="LyricsState" Foreground="{StaticResource Dim}" VerticalAlignment="Center"/>
+                                            <local:Icon Style="{StaticResource RowChevron}" Margin="8,1,0,0"/>
+                                        </StackPanel>
+                                    </Grid>
+                                </Button>
+                                <Button Style="{StaticResource RowButton}" Click="Rim_Click">
+                                    <Grid>
+                                        <local:Icon Style="{StaticResource RowIcon}" Kind="Rim"/>
+                                        <TextBlock Style="{StaticResource RowLabel}" Text="Цветной ободок"/>
+                                        <local:Toggle x:Name="RimSwitch" Style="{StaticResource RowSwitch}"/>
+                                    </Grid>
+                                </Button>
+                                <Button Style="{StaticResource RowButton}" Click="AppVolume_Click">
+                                    <Grid>
+                                        <local:Icon Style="{StaticResource RowIcon}" Kind="Mid"/>
+                                        <TextBlock Style="{StaticResource RowLabel}" Text="Громкость приложения"/>
+                                        <local:Toggle x:Name="AppVolumeSwitch" Style="{StaticResource RowSwitch}"/>
+                                    </Grid>
+                                </Button>
+                                <Border Style="{StaticResource RowDivider}"/>
+                                <Button Style="{StaticResource RowButton}" Click="Network_Click">
+                                    <Grid>
+                                        <local:Icon Style="{StaticResource RowIcon}" Kind="Wifi"/>
+                                        <TextBlock Style="{StaticResource RowLabel}" Text="Уведомления о сети"/>
+                                        <local:Toggle x:Name="NetworkSwitch" Style="{StaticResource RowSwitch}"/>
+                                    </Grid>
+                                </Button>
+                                <Button Style="{StaticResource RowButton}" Click="Weather_Click">
+                                    <Grid>
+                                        <local:Icon Style="{StaticResource RowIcon}" Kind="CloudSun"/>
+                                        <TextBlock Style="{StaticResource RowLabel}" Text="Погода"/>
+                                        <local:Toggle x:Name="WeatherSwitch" Style="{StaticResource RowSwitch}"/>
+                                    </Grid>
+                                </Button>
+                                <Button Style="{StaticResource RowButton}" Click="Fullscreen_Click">
+                                    <Grid>
+                                        <local:Icon Style="{StaticResource RowIcon}" Kind="Expand"/>
+                                        <TextBlock Style="{StaticResource RowLabel}" Text="Скрывать на полном экране"/>
+                                        <local:Toggle x:Name="FullscreenSwitch" Style="{StaticResource RowSwitch}"/>
+                                    </Grid>
+                                </Button>
+                                <Button Style="{StaticResource RowButton}" Click="Autostart_Click">
+                                    <Grid>
+                                        <local:Icon Style="{StaticResource RowIcon}" Kind="Windows"/>
+                                        <TextBlock Style="{StaticResource RowLabel}" Text="Запускать с Windows"/>
+                                        <local:Toggle x:Name="AutostartSwitch" Style="{StaticResource RowSwitch}"/>
+                                    </Grid>
+                                </Button>
+                                <Border Style="{StaticResource RowDivider}"/>
+                                <Button Style="{StaticResource RowButton}" Click="UpdateRow_Click">
+                                    <Grid>
+                                        <local:Icon Style="{StaticResource RowIcon}" Kind="Update"/>
+                                        <TextBlock Style="{StaticResource RowLabel}" Text="Обновление"/>
+                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                            <TextBlock x:Name="UpdateText" Foreground="{StaticResource Dim}" VerticalAlignment="Center"/>
+                                            <local:Icon Style="{StaticResource RowChevron}" Margin="8,1,0,0"/>
+                                        </StackPanel>
+                                    </Grid>
+                                </Button>
+                            </local:RowList>
+                        </Grid>
+                    </DataTemplate>
+                    <DataTemplate x:Key="LazyLyrics">
+                        <Grid x:Name="LyricsPage" Width="352" Height="312" HorizontalAlignment="Center" VerticalAlignment="Top">
+                            <local:RowList Margin="10,8,10,0">
+                                <Button Style="{StaticResource BackButton}" Content="ТЕКСТ ПЕСЕН" Click="LyricsBack_Click"/>
+                                <Button Style="{StaticResource RowButton}" Click="Lyrics_Click">
+                                    <Grid>
+                                        <local:Icon Style="{StaticResource RowIcon}" Kind="Quote"/>
+                                        <TextBlock Style="{StaticResource RowLabel}" Text="Показывать текст"/>
+                                        <local:Toggle x:Name="LyricsSwitch" Style="{StaticResource RowSwitch}"/>
+                                    </Grid>
+                                </Button>
+                                <Button Style="{StaticResource RowButton}" Click="LyricEffects_Click">
+                                    <Grid>
+                                        <local:Icon Style="{StaticResource RowIcon}" Kind="Sparkle"/>
+                                        <TextBlock Style="{StaticResource RowLabel}" Text="Эффекты строк"/>
+                                        <local:Toggle x:Name="LyricEffectsSwitch" Style="{StaticResource RowSwitch}"/>
+                                    </Grid>
+                                </Button>
+                                <Button Style="{StaticResource RowButton}" Click="LyricParting_Click">
+                                    <Grid>
+                                        <local:Icon Style="{StaticResource RowIcon}" Kind="Parting"/>
+                                        <TextBlock Style="{StaticResource RowLabel}" Text="Буквы расступаются"/>
+                                        <local:Toggle x:Name="LyricPartingSwitch" Style="{StaticResource RowSwitch}"/>
+                                    </Grid>
+                                </Button>
+                                <Button Style="{StaticResource RowButton}" Click="PointerLyric_Click">
+                                    <Grid>
+                                        <local:Icon Style="{StaticResource RowIcon}" Kind="PointerText"/>
+                                        <TextBlock Style="{StaticResource RowLabel}" Text="У курсора"/>
+                                        <local:Segments x:Name="PointerLyricSegments" Style="{StaticResource RowSegments}" Labels="Выкл|Столбик|Строка"/>
+                                    </Grid>
+                                </Button>
+                                <TextBlock Style="{StaticResource Caption}" Text="ИСТОЧНИКИ" Margin="12,10,0,4"/>
+                                <UniformGrid x:Name="SourceChips" Columns="3" Margin="9,0">
+                                    <ToggleButton Style="{StaticResource SourceChip}" Content="LRCLIB" Click="Source_Click"/>
+                                    <ToggleButton Style="{StaticResource SourceChip}" Content="Deezer" Click="Source_Click"/>
+                                    <ToggleButton Style="{StaticResource SourceChip}" Content="NetEase" Click="Source_Click"/>
+                                    <ToggleButton Style="{StaticResource SourceChip}" Content="QQ Music" Click="Source_Click"/>
+                                    <ToggleButton Style="{StaticResource SourceChip}" Content="Kugou" Click="Source_Click"/>
+                                    <ToggleButton Style="{StaticResource SourceChip}" Click="Source_Click">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="Paxsenix"/>
+                                            <TextBlock Text="β" FontWeight="Bold" Foreground="{StaticResource Orange}" Margin="4,0,0,0"/>
+                                        </StackPanel>
+                                    </ToggleButton>
+                                </UniformGrid>
+                            </local:RowList>
+                        </Grid>
+                    </DataTemplate>
+                    <DataTemplate x:Key="LazyUpdate">
+                        <Grid x:Name="UpdatePage" Width="320" Height="150" HorizontalAlignment="Center" VerticalAlignment="Top">
+                            <StackPanel x:Name="UpdateBody" Margin="10,8,10,0" VerticalAlignment="Top">
+                                <local:RowList>
+                                    <Button Style="{StaticResource BackButton}" Content="ОБНОВЛЕНИЕ" Click="UpdateBack_Click"/>
+                                </local:RowList>
+                                <StackPanel Orientation="Horizontal" Margin="12,2,12,0">
+                                    <TextBlock x:Name="UpdateVersion" FontSize="30" FontWeight="SemiBold" Foreground="White"
+                                               FontFamily="{StaticResource Display}"/>
+                                    <TextBlock x:Name="UpdateFrom" FontSize="13.5" Foreground="{StaticResource Dim}"
+                                               Margin="9,0,0,5" VerticalAlignment="Bottom"/>
+                                </StackPanel>
+                                <StackPanel x:Name="UpdateNotes" Margin="12,10,12,0">
+                                    <TextBlock Style="{StaticResource Caption}" Text="ЧТО НОВОГО"/>
+                                    <Border x:Name="UpdateNotesBox" MaxHeight="216" Margin="0,5,0,0" ClipToBounds="True">
+                                        <Border.OpacityMask>
+                                            <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                                <GradientStop x:Name="UpdateNotesEdgeTop" Color="Black" Offset="0"/>
+                                                <GradientStop Color="Black" Offset="0.1"/>
+                                                <GradientStop Color="Black" Offset="0.9"/>
+                                                <GradientStop x:Name="UpdateNotesEdgeBottom" Color="Black" Offset="1"/>
+                                            </LinearGradientBrush>
+                                        </Border.OpacityMask>
+                                        <StackPanel>
+                                            <TextBlock x:Name="UpdateNotesText" FontSize="12.5" Foreground="{StaticResource Dim}"
+                                                       TextWrapping="Wrap" LineHeight="18" LineStackingStrategy="BlockLineHeight">
+                                                <TextBlock.RenderTransform>
+                                                    <TranslateTransform x:Name="UpdateNotesMove"/>
+                                                </TextBlock.RenderTransform>
+                                            </TextBlock>
+                                        </StackPanel>
+                                    </Border>
+                                </StackPanel>
+                                <Grid Height="36" Margin="4,14,4,0">
+                                    <Button x:Name="UpdateButton" Style="{StaticResource ChipButton}" Height="36" Margin="0"
+                                            FontSize="13.5" FontWeight="SemiBold" Click="Update_Click"/>
+                                    <Grid x:Name="UpdateLoad" Margin="8,0" Visibility="Collapsed">
+                                        <local:Ring x:Name="UpdateRing" Width="22" Height="22" Thickness="3" Progress="0"
+                                                    Stroke="{StaticResource Orange}" RenderTransformOrigin="0.5,0.5"
+                                                    HorizontalAlignment="Left" VerticalAlignment="Center">
+                                            <local:Ring.RenderTransform>
+                                                <ScaleTransform ScaleX="-1"/>
+                                            </local:Ring.RenderTransform>
+                                        </local:Ring>
+                                        <TextBlock Text="Скачиваю" FontSize="13.5" Foreground="White" Margin="34,0,0,0" VerticalAlignment="Center"/>
+                                        <TextBlock x:Name="UpdateBytes" FontSize="13.5" Foreground="{StaticResource Dim}"
+                                                   HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                    </Grid>
+                                </Grid>
+                            </StackPanel>
+                        </Grid>
+                    </DataTemplate>
+                    <DataTemplate x:Key="LazyLook">
+                        <Grid x:Name="LookView" Width="352" Height="430" HorizontalAlignment="Center" VerticalAlignment="Top">
+                            <Border ClipToBounds="True">
+                                <Border.OpacityMask>
+                                    <LinearGradientBrush MappingMode="Absolute" StartPoint="0,0" EndPoint="0,430">
+                                        <GradientStop x:Name="LookEdgeTop" Color="Black" Offset="0"/>
+                                        <GradientStop Color="Black" Offset="0.05"/>
+                                        <GradientStop Color="Black" Offset="0.95"/>
+                                        <GradientStop x:Name="LookEdgeBottom" Color="Black" Offset="1"/>
+                                    </LinearGradientBrush>
+                                </Border.OpacityMask>
+                                <Canvas>
+                                    <local:RowList x:Name="LookRows" Width="332" Margin="10,8,10,10" SizeChanged="LookRows_SizeChanged">
+                                        <local:RowList.RenderTransform>
+                                            <TranslateTransform x:Name="LookMove"/>
+                                        </local:RowList.RenderTransform>
+                                        <Button Style="{StaticResource BackButton}" Content="ОФОРМЛЕНИЕ" Click="SettingsBack_Click"/>
+                                        <Button x:Name="SizeRow" Style="{StaticResource RowButton}">
+                                            <Grid>
+                                                <local:Icon Style="{StaticResource RowIcon}" Kind="Size"/>
+                                                <TextBlock Style="{StaticResource RowLabel}" Text="Размер"/>
+                                                <local:Scrubber x:Name="SizeSlider" Style="{StaticResource RowSlider}"
+                                                                Minimum="85" Maximum="130" Step="5" Changed="SizeSlider_Changed"/>
+                                                <local:Digits x:Name="SizeText" Foreground="{StaticResource Dim}"
+                                                              HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                            </Grid>
+                                        </Button>
+                                        <Button x:Name="GapRow" Style="{StaticResource RowButton}">
+                                            <Grid>
+                                                <local:Icon Style="{StaticResource RowIcon}" Kind="Gap"/>
+                                                <TextBlock Style="{StaticResource RowLabel}" Text="Отступ от края"/>
+                                                <local:Scrubber x:Name="GapSlider" Style="{StaticResource RowSlider}"
+                                                                Minimum="0" Maximum="24" Step="2" Changed="GapSlider_Changed"/>
+                                                <local:Digits x:Name="GapText" Foreground="{StaticResource Dim}"
+                                                              HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                            </Grid>
+                                        </Button>
+                                        <Button Style="{StaticResource RowButton}" Click="CompactMusicAnimation_Click">
+                                            <Grid>
+                                                <local:Icon Style="{StaticResource RowIcon}" Kind="Stars"/>
+                                                <TextBlock Style="{StaticResource RowLabel}" Text="Волна в малом острове"/>
+                                                <local:Toggle x:Name="CompactMusicAnimationSwitch" Style="{StaticResource RowSwitch}"/>
+                                            </Grid>
+                                        </Button>
+                                        <Button Style="{StaticResource RowButton}" Click="CollapseDelay_Click">
+                                            <Grid>
+                                                <local:Icon Style="{StaticResource RowIcon}" Kind="Timer"/>
+                                                <TextBlock Style="{StaticResource RowLabel}" Text="Сворачивание, сек" Margin="38,0,130,0" TextTrimming="CharacterEllipsis"/>
+                                                <local:Segments x:Name="CollapseDelaySegments" Style="{StaticResource RowSegments}" Labels="0.5|1.5|3|5"/>
+                                            </Grid>
+                                        </Button>
+                                        <Button Style="{StaticResource RowButton}" Click="Glass_Click">
+                                            <Grid>
+                                                <local:Icon Style="{StaticResource RowIcon}" Kind="Sparkle"/>
+                                                <TextBlock Style="{StaticResource RowLabel}" Text="Стекло"/>
+                                                <local:Toggle x:Name="GlassSwitch" Style="{StaticResource RowSwitch}"/>
+                                            </Grid>
+                                        </Button>
+                                        <Border Style="{StaticResource RowDivider}"/>
+                                        <Button Style="{StaticResource RowButton}" Click="Dots_Click">
+                                            <Grid>
+                                                <local:Icon Style="{StaticResource RowIcon}" Kind="Bars"/>
+                                                <TextBlock Style="{StaticResource RowLabel}" Text="Эквалайзер"/>
+                                                <local:Segments x:Name="DotsSegments" Style="{StaticResource RowSegments}" Labels="Полоски|Матрица"/>
+                                            </Grid>
+                                        </Button>
+                                        <Button Style="{StaticResource RowButton}" Click="SeekStyle_Click">
+                                            <Grid>
+                                                <local:Icon Style="{StaticResource RowIcon}" Kind="Segments"/>
+                                                <TextBlock Style="{StaticResource RowLabel}" Text="Полоса трека"/>
+                                                <local:Segments x:Name="SeekStyleSegments" Style="{StaticResource RowSegments}" Labels="Сплошная|По строкам"/>
+                                            </Grid>
+                                        </Button>
+                                        <Button Style="{StaticResource RowButton}" Click="SeekHover_Click">
+                                            <Grid>
+                                                <local:Icon Style="{StaticResource RowIcon}" Kind="Bulge"/>
+                                                <TextBlock Style="{StaticResource RowLabel}" Text="Под курсором"/>
+                                                <local:Segments x:Name="SeekHoverSegments" Style="{StaticResource RowSegments}" Labels="Лупа|Строка|Волна"/>
+                                            </Grid>
+                                        </Button>
+                                        <Button Style="{StaticResource RowButton}" Click="SeekGlow_Click">
+                                            <Grid>
+                                                <local:Icon Style="{StaticResource RowIcon}" Kind="Sparkle"/>
+                                                <TextBlock Style="{StaticResource RowLabel}" Text="Свечение полосы"/>
+                                                <local:Toggle x:Name="SeekGlowSwitch" Style="{StaticResource RowSwitch}"/>
+                                            </Grid>
+                                        </Button>
+                                        <Button Style="{StaticResource RowButton}" Click="CompactProgress_Click">
+                                            <Grid>
+                                                <local:Icon Style="{StaticResource RowIcon}" Kind="Rim"/>
+                                                <TextBlock Style="{StaticResource RowLabel}" Text="В компакте"/>
+                                                <local:Segments x:Name="CompactProgressSegments" Style="{StaticResource RowSegments}" Labels="Выкл|Кольцо|Заливка"/>
+                                            </Grid>
+                                        </Button>
+                                        <Button Style="{StaticResource RowButton}" Click="BackdropRow_Click">
+                                            <Grid>
+                                                <local:Icon Style="{StaticResource RowIcon}" Kind="Stars"/>
+                                                <TextBlock Style="{StaticResource RowLabel}" Text="Фон плеера"/>
+                                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                                    <TextBlock x:Name="BackdropText" Foreground="{StaticResource Dim}" VerticalAlignment="Center"/>
+                                                    <local:Icon x:Name="BackdropChevron" Style="{StaticResource RowChevron}" Margin="8,1,0,0"
+                                                                RenderTransformOrigin="0.5,0.5">
+                                                        <local:Icon.RenderTransform>
+                                                            <RotateTransform/>
+                                                        </local:Icon.RenderTransform>
+                                                    </local:Icon>
+                                                </StackPanel>
+                                            </Grid>
+                                        </Button>
+                                        <Border x:Name="BackdropTiles" Height="0" Visibility="Collapsed" ClipToBounds="True">
+                                            <UniformGrid x:Name="BackdropStrip" Rows="1" Height="64" Margin="4,2,4,0" VerticalAlignment="Top" Opacity="0">
+                                                <RadioButton Style="{StaticResource Tile}" Tag="Свечение" Click="BackdropTile_Click">
+                                                    <local:BackdropPreview Kind="Glow"/>
+                                                </RadioButton>
+                                                <RadioButton Style="{StaticResource Tile}" Tag="Матрица" Click="BackdropTile_Click">
+                                                    <local:BackdropPreview Kind="Matrix"/>
+                                                </RadioButton>
+                                                <RadioButton Style="{StaticResource Tile}" Tag="Звёзды" Click="BackdropTile_Click">
+                                                    <local:BackdropPreview Kind="Stars"/>
+                                                </RadioButton>
+                                                <RadioButton Style="{StaticResource Tile}" Tag="Вместе" Click="BackdropTile_Click">
+                                                    <local:BackdropPreview Kind="MatrixAndStars"/>
+                                                </RadioButton>
+                                                <RadioButton Style="{StaticResource Tile}" Tag="Обложка" Click="BackdropTile_Click">
+                                                    <local:BackdropPreview Kind="Cover"/>
+                                                </RadioButton>
+                                            </UniformGrid>
+                                        </Border>
+                                        <Button Style="{StaticResource RowButton}" Click="LyricChangeRow_Click">
+                                            <Grid>
+                                                <local:Icon Style="{StaticResource RowIcon}" Kind="Lines"/>
+                                                <TextBlock Style="{StaticResource RowLabel}" Text="Смена строки"/>
+                                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                                    <TextBlock x:Name="LyricChangeText" Foreground="{StaticResource Dim}" VerticalAlignment="Center"/>
+                                                    <local:Icon x:Name="LyricChangeChevron" Style="{StaticResource RowChevron}" Margin="8,1,0,0"
+                                                                RenderTransformOrigin="0.5,0.5">
+                                                        <local:Icon.RenderTransform>
+                                                            <RotateTransform/>
+                                                        </local:Icon.RenderTransform>
+                                                    </local:Icon>
+                                                </StackPanel>
+                                            </Grid>
+                                        </Button>
+                                        <Border x:Name="LyricChangeTiles" Height="0" Visibility="Collapsed" ClipToBounds="True">
+                                            <UniformGrid x:Name="LyricChangeStrip" Rows="1" Height="64" Margin="6,2,6,0" VerticalAlignment="Top" Opacity="0">
+                                                <RadioButton Style="{StaticResource Tile}" Tag="Плавно" Click="LyricChangeTile_Click">
+                                                    <local:LyricPreview Change="Smooth"/>
+                                                </RadioButton>
+                                                <RadioButton Style="{StaticResource Tile}" Tag="Волна" Click="LyricChangeTile_Click">
+                                                    <local:LyricPreview Change="Wave"/>
+                                                </RadioButton>
+                                                <RadioButton Style="{StaticResource Tile}" Tag="Барабан" Click="LyricChangeTile_Click">
+                                                    <local:LyricPreview Change="Drum"/>
+                                                </RadioButton>
+                                            </UniformGrid>
+                                        </Border>
+                                        <Button Style="{StaticResource RowButton}" Click="HoverRow_Click">
+                                            <Grid>
+                                                <local:Icon Style="{StaticResource RowIcon}" Kind="Pointer"/>
+                                                <TextBlock Style="{StaticResource RowLabel}" Text="Наведение"/>
+                                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                                    <TextBlock x:Name="HoverText" Foreground="{StaticResource Dim}" VerticalAlignment="Center"/>
+                                                    <local:Icon x:Name="HoverChevron" Style="{StaticResource RowChevron}" Margin="8,1,0,0"
+                                                                RenderTransformOrigin="0.5,0.5">
+                                                        <local:Icon.RenderTransform>
+                                                            <RotateTransform/>
+                                                        </local:Icon.RenderTransform>
+                                                    </local:Icon>
+                                                </StackPanel>
+                                            </Grid>
+                                        </Button>
+                                        <Border x:Name="HoverTiles" Height="0" Visibility="Collapsed" ClipToBounds="True">
+                                            <UniformGrid x:Name="HoverStrip" Rows="1" Height="64" Margin="6,2,6,0" VerticalAlignment="Top" Opacity="0">
+                                                <RadioButton Style="{StaticResource Tile}" Tag="Диск" Click="HoverTile_Click">
+                                                    <local:HoverPreview Kind="Disc"/>
+                                                </RadioButton>
+                                                <RadioButton Style="{StaticResource Tile}" Tag="Магнит" Click="HoverTile_Click">
+                                                    <local:HoverPreview Kind="Magnet"/>
+                                                </RadioButton>
+                                                <RadioButton Style="{StaticResource Tile}" Tag="Перетекание" Click="HoverTile_Click">
+                                                    <local:HoverPreview Kind="Flow"/>
+                                                </RadioButton>
+                                            </UniformGrid>
+                                        </Border>
+                                        <Border Style="{StaticResource RowDivider}"/>
+                                        <Grid Height="40" Margin="12,0">
+                                            <local:Icon Style="{StaticResource RowIcon}" Kind="Drop"/>
+                                            <TextBlock Style="{StaticResource RowLabel}" Text="Акцентный цвет" FontSize="13.5"/>
+                                            <TextBlock x:Name="AccentText" FontSize="13.5" Foreground="{StaticResource Dim}"
+                                                       HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                        </Grid>
+                                        <UniformGrid x:Name="AccentStrip" Rows="1" Height="30" Margin="8,0">
+                                            <RadioButton Style="{StaticResource Swatch}" Tag="Из обложки" Click="Accent_Click">
+                                                <RadioButton.Background>
+                                                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                                        <GradientStop Color="#FF375F" Offset="0"/>
+                                                        <GradientStop Color="#FFD60A" Offset="0.35"/>
+                                                        <GradientStop Color="#30D158" Offset="0.65"/>
+                                                        <GradientStop Color="#0A84FF" Offset="1"/>
+                                                    </LinearGradientBrush>
+                                                </RadioButton.Background>
+                                            </RadioButton>
+                                            <RadioButton Style="{StaticResource Swatch}" Background="#FFFFFF" Tag="Белый" Click="Accent_Click"/>
+                                            <RadioButton Style="{StaticResource Swatch}" Background="#FF453A" Tag="Красный" Click="Accent_Click"/>
+                                            <RadioButton Style="{StaticResource Swatch}" Background="#FF9F0A" Tag="Оранжевый" Click="Accent_Click"/>
+                                            <RadioButton Style="{StaticResource Swatch}" Background="#FFD60A" Tag="Жёлтый" Click="Accent_Click"/>
+                                            <RadioButton Style="{StaticResource Swatch}" Background="#30D158" Tag="Зелёный" Click="Accent_Click"/>
+                                            <RadioButton Style="{StaticResource Swatch}" Background="#64D2FF" Tag="Голубой" Click="Accent_Click"/>
+                                            <RadioButton Style="{StaticResource Swatch}" Background="#0A84FF" Tag="Синий" Click="Accent_Click"/>
+                                            <RadioButton Style="{StaticResource Swatch}" Background="#BF5AF2" Tag="Фиолетовый" Click="Accent_Click"/>
+                                            <RadioButton Style="{StaticResource Swatch}" Background="#FF375F" Tag="Розовый" Click="Accent_Click"/>
+                                        </UniformGrid>
+                                    </local:RowList>
+                                </Canvas>
+                            </Border>
+                        </Grid>
+                    </DataTemplate>
+                </Grid.Resources>
                 <local:Aura x:Name="CompactGlow" Height="34" VerticalAlignment="Top" HorizontalAlignment="Center" IsHitTestVisible="False" Visibility="Collapsed"/>
 
                 <Grid x:Name="IdleView" Width="118" Height="34" HorizontalAlignment="Center" VerticalAlignment="Top">
@@ -1235,397 +1633,9 @@
                     </local:RowList>
                 </Grid>
 
-                <Grid x:Name="SettingsView" Width="320" Height="460" HorizontalAlignment="Center" VerticalAlignment="Top">
-                    <local:RowList Margin="10,8,10,0">
-                        <Button Style="{StaticResource BackButton}" Content="НАСТРОЙКИ" Click="SettingsBack_Click"/>
-                        <Button Style="{StaticResource RowButton}" Click="Music_Click">
-                            <Grid>
-                                <local:Icon Style="{StaticResource RowIcon}" Kind="Note"/>
-                                <TextBlock Style="{StaticResource RowLabel}" Text="Музыкальный плеер"/>
-                                <local:Toggle x:Name="MusicSwitch" Style="{StaticResource RowSwitch}"/>
-                            </Grid>
-                        </Button>
-                        <Button Style="{StaticResource RowButton}" Click="LyricsRow_Click">
-                            <Grid>
-                                <local:Icon Style="{StaticResource RowIcon}" Kind="Quote"/>
-                                <TextBlock Style="{StaticResource RowLabel}" Text="Текст песен"/>
-                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                                    <TextBlock x:Name="LyricsState" Foreground="{StaticResource Dim}" VerticalAlignment="Center"/>
-                                    <local:Icon Style="{StaticResource RowChevron}" Margin="8,1,0,0"/>
-                                </StackPanel>
-                            </Grid>
-                        </Button>
-                        <Button Style="{StaticResource RowButton}" Click="Rim_Click">
-                            <Grid>
-                                <local:Icon Style="{StaticResource RowIcon}" Kind="Rim"/>
-                                <TextBlock Style="{StaticResource RowLabel}" Text="Цветной ободок"/>
-                                <local:Toggle x:Name="RimSwitch" Style="{StaticResource RowSwitch}"/>
-                            </Grid>
-                        </Button>
-                        <Button Style="{StaticResource RowButton}" Click="AppVolume_Click">
-                            <Grid>
-                                <local:Icon Style="{StaticResource RowIcon}" Kind="Mid"/>
-                                <TextBlock Style="{StaticResource RowLabel}" Text="Громкость приложения"/>
-                                <local:Toggle x:Name="AppVolumeSwitch" Style="{StaticResource RowSwitch}"/>
-                            </Grid>
-                        </Button>
-                        <Border Style="{StaticResource RowDivider}"/>
-                        <Button Style="{StaticResource RowButton}" Click="Network_Click">
-                            <Grid>
-                                <local:Icon Style="{StaticResource RowIcon}" Kind="Wifi"/>
-                                <TextBlock Style="{StaticResource RowLabel}" Text="Уведомления о сети"/>
-                                <local:Toggle x:Name="NetworkSwitch" Style="{StaticResource RowSwitch}"/>
-                            </Grid>
-                        </Button>
-                        <Button Style="{StaticResource RowButton}" Click="Weather_Click">
-                            <Grid>
-                                <local:Icon Style="{StaticResource RowIcon}" Kind="CloudSun"/>
-                                <TextBlock Style="{StaticResource RowLabel}" Text="Погода"/>
-                                <local:Toggle x:Name="WeatherSwitch" Style="{StaticResource RowSwitch}"/>
-                            </Grid>
-                        </Button>
-                        <Button Style="{StaticResource RowButton}" Click="Fullscreen_Click">
-                            <Grid>
-                                <local:Icon Style="{StaticResource RowIcon}" Kind="Expand"/>
-                                <TextBlock Style="{StaticResource RowLabel}" Text="Скрывать на полном экране"/>
-                                <local:Toggle x:Name="FullscreenSwitch" Style="{StaticResource RowSwitch}"/>
-                            </Grid>
-                        </Button>
-                        <Button Style="{StaticResource RowButton}" Click="Autostart_Click">
-                            <Grid>
-                                <local:Icon Style="{StaticResource RowIcon}" Kind="Windows"/>
-                                <TextBlock Style="{StaticResource RowLabel}" Text="Запускать с Windows"/>
-                                <local:Toggle x:Name="AutostartSwitch" Style="{StaticResource RowSwitch}"/>
-                            </Grid>
-                        </Button>
-                        <Border Style="{StaticResource RowDivider}"/>
-                        <Button Style="{StaticResource RowButton}" Click="UpdateRow_Click">
-                            <Grid>
-                                <local:Icon Style="{StaticResource RowIcon}" Kind="Update"/>
-                                <TextBlock Style="{StaticResource RowLabel}" Text="Обновление"/>
-                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                                    <TextBlock x:Name="UpdateText" Foreground="{StaticResource Dim}" VerticalAlignment="Center"/>
-                                    <local:Icon Style="{StaticResource RowChevron}" Margin="8,1,0,0"/>
-                                </StackPanel>
-                            </Grid>
-                        </Button>
-                    </local:RowList>
-                </Grid>
 
-                <Grid x:Name="LyricsPage" Width="352" Height="312" HorizontalAlignment="Center" VerticalAlignment="Top">
-                    <local:RowList Margin="10,8,10,0">
-                        <Button Style="{StaticResource BackButton}" Content="ТЕКСТ ПЕСЕН" Click="LyricsBack_Click"/>
-                        <Button Style="{StaticResource RowButton}" Click="Lyrics_Click">
-                            <Grid>
-                                <local:Icon Style="{StaticResource RowIcon}" Kind="Quote"/>
-                                <TextBlock Style="{StaticResource RowLabel}" Text="Показывать текст"/>
-                                <local:Toggle x:Name="LyricsSwitch" Style="{StaticResource RowSwitch}"/>
-                            </Grid>
-                        </Button>
-                        <Button Style="{StaticResource RowButton}" Click="LyricEffects_Click">
-                            <Grid>
-                                <local:Icon Style="{StaticResource RowIcon}" Kind="Sparkle"/>
-                                <TextBlock Style="{StaticResource RowLabel}" Text="Эффекты строк"/>
-                                <local:Toggle x:Name="LyricEffectsSwitch" Style="{StaticResource RowSwitch}"/>
-                            </Grid>
-                        </Button>
-                        <Button Style="{StaticResource RowButton}" Click="LyricParting_Click">
-                            <Grid>
-                                <local:Icon Style="{StaticResource RowIcon}" Kind="Parting"/>
-                                <TextBlock Style="{StaticResource RowLabel}" Text="Буквы расступаются"/>
-                                <local:Toggle x:Name="LyricPartingSwitch" Style="{StaticResource RowSwitch}"/>
-                            </Grid>
-                        </Button>
-                        <Button Style="{StaticResource RowButton}" Click="PointerLyric_Click">
-                            <Grid>
-                                <local:Icon Style="{StaticResource RowIcon}" Kind="PointerText"/>
-                                <TextBlock Style="{StaticResource RowLabel}" Text="У курсора"/>
-                                <local:Segments x:Name="PointerLyricSegments" Style="{StaticResource RowSegments}" Labels="Выкл|Столбик|Строка"/>
-                            </Grid>
-                        </Button>
-                        <TextBlock Style="{StaticResource Caption}" Text="ИСТОЧНИКИ" Margin="12,10,0,4"/>
-                        <UniformGrid x:Name="SourceChips" Columns="3" Margin="9,0">
-                            <ToggleButton Style="{StaticResource SourceChip}" Content="LRCLIB" Click="Source_Click"/>
-                            <ToggleButton Style="{StaticResource SourceChip}" Content="Deezer" Click="Source_Click"/>
-                            <ToggleButton Style="{StaticResource SourceChip}" Content="NetEase" Click="Source_Click"/>
-                            <ToggleButton Style="{StaticResource SourceChip}" Content="QQ Music" Click="Source_Click"/>
-                            <ToggleButton Style="{StaticResource SourceChip}" Content="Kugou" Click="Source_Click"/>
-                            <ToggleButton Style="{StaticResource SourceChip}" Click="Source_Click">
-                                <StackPanel Orientation="Horizontal">
-                                    <TextBlock Text="Paxsenix"/>
-                                    <TextBlock Text="β" FontWeight="Bold" Foreground="{StaticResource Orange}" Margin="4,0,0,0"/>
-                                </StackPanel>
-                            </ToggleButton>
-                        </UniformGrid>
-                    </local:RowList>
-                </Grid>
 
-                <Grid x:Name="UpdatePage" Width="320" Height="150" HorizontalAlignment="Center" VerticalAlignment="Top">
-                    <StackPanel x:Name="UpdateBody" Margin="10,8,10,0" VerticalAlignment="Top">
-                        <local:RowList>
-                            <Button Style="{StaticResource BackButton}" Content="ОБНОВЛЕНИЕ" Click="UpdateBack_Click"/>
-                        </local:RowList>
-                        <StackPanel Orientation="Horizontal" Margin="12,2,12,0">
-                            <TextBlock x:Name="UpdateVersion" FontSize="30" FontWeight="SemiBold" Foreground="White"
-                                       FontFamily="{StaticResource Display}"/>
-                            <TextBlock x:Name="UpdateFrom" FontSize="13.5" Foreground="{StaticResource Dim}"
-                                       Margin="9,0,0,5" VerticalAlignment="Bottom"/>
-                        </StackPanel>
-                        <StackPanel x:Name="UpdateNotes" Margin="12,10,12,0">
-                            <TextBlock Style="{StaticResource Caption}" Text="ЧТО НОВОГО"/>
-                            <Border x:Name="UpdateNotesBox" MaxHeight="216" Margin="0,5,0,0" ClipToBounds="True">
-                                <Border.OpacityMask>
-                                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                                        <GradientStop x:Name="UpdateNotesEdgeTop" Color="Black" Offset="0"/>
-                                        <GradientStop Color="Black" Offset="0.1"/>
-                                        <GradientStop Color="Black" Offset="0.9"/>
-                                        <GradientStop x:Name="UpdateNotesEdgeBottom" Color="Black" Offset="1"/>
-                                    </LinearGradientBrush>
-                                </Border.OpacityMask>
-                                <StackPanel>
-                                    <TextBlock x:Name="UpdateNotesText" FontSize="12.5" Foreground="{StaticResource Dim}"
-                                               TextWrapping="Wrap" LineHeight="18" LineStackingStrategy="BlockLineHeight">
-                                        <TextBlock.RenderTransform>
-                                            <TranslateTransform x:Name="UpdateNotesMove"/>
-                                        </TextBlock.RenderTransform>
-                                    </TextBlock>
-                                </StackPanel>
-                            </Border>
-                        </StackPanel>
-                        <Grid Height="36" Margin="4,14,4,0">
-                            <Button x:Name="UpdateButton" Style="{StaticResource ChipButton}" Height="36" Margin="0"
-                                    FontSize="13.5" FontWeight="SemiBold" Click="Update_Click"/>
-                            <Grid x:Name="UpdateLoad" Margin="8,0" Visibility="Collapsed">
-                                <local:Ring x:Name="UpdateRing" Width="22" Height="22" Thickness="3" Progress="0"
-                                            Stroke="{StaticResource Orange}" RenderTransformOrigin="0.5,0.5"
-                                            HorizontalAlignment="Left" VerticalAlignment="Center">
-                                    <local:Ring.RenderTransform>
-                                        <ScaleTransform ScaleX="-1"/>
-                                    </local:Ring.RenderTransform>
-                                </local:Ring>
-                                <TextBlock Text="Скачиваю" FontSize="13.5" Foreground="White" Margin="34,0,0,0" VerticalAlignment="Center"/>
-                                <TextBlock x:Name="UpdateBytes" FontSize="13.5" Foreground="{StaticResource Dim}"
-                                           HorizontalAlignment="Right" VerticalAlignment="Center"/>
-                            </Grid>
-                        </Grid>
-                    </StackPanel>
-                </Grid>
 
-                <Grid x:Name="LookView" Width="352" Height="430" HorizontalAlignment="Center" VerticalAlignment="Top">
-                    <Border ClipToBounds="True">
-                        <Border.OpacityMask>
-                            <LinearGradientBrush MappingMode="Absolute" StartPoint="0,0" EndPoint="0,430">
-                                <GradientStop x:Name="LookEdgeTop" Color="Black" Offset="0"/>
-                                <GradientStop Color="Black" Offset="0.05"/>
-                                <GradientStop Color="Black" Offset="0.95"/>
-                                <GradientStop x:Name="LookEdgeBottom" Color="Black" Offset="1"/>
-                            </LinearGradientBrush>
-                        </Border.OpacityMask>
-                        <Canvas>
-                            <local:RowList x:Name="LookRows" Width="332" Margin="10,8,10,10" SizeChanged="LookRows_SizeChanged">
-                                <local:RowList.RenderTransform>
-                                    <TranslateTransform x:Name="LookMove"/>
-                                </local:RowList.RenderTransform>
-                                <Button Style="{StaticResource BackButton}" Content="ОФОРМЛЕНИЕ" Click="SettingsBack_Click"/>
-                                <Button x:Name="SizeRow" Style="{StaticResource RowButton}">
-                                    <Grid>
-                                        <local:Icon Style="{StaticResource RowIcon}" Kind="Size"/>
-                                        <TextBlock Style="{StaticResource RowLabel}" Text="Размер"/>
-                                        <local:Scrubber x:Name="SizeSlider" Style="{StaticResource RowSlider}"
-                                                        Minimum="85" Maximum="130" Step="5" Changed="SizeSlider_Changed"/>
-                                        <local:Digits x:Name="SizeText" Foreground="{StaticResource Dim}"
-                                                      HorizontalAlignment="Right" VerticalAlignment="Center"/>
-                                    </Grid>
-                                </Button>
-                                <Button x:Name="GapRow" Style="{StaticResource RowButton}">
-                                    <Grid>
-                                        <local:Icon Style="{StaticResource RowIcon}" Kind="Gap"/>
-                                        <TextBlock Style="{StaticResource RowLabel}" Text="Отступ от края"/>
-                                        <local:Scrubber x:Name="GapSlider" Style="{StaticResource RowSlider}"
-                                                        Minimum="0" Maximum="24" Step="2" Changed="GapSlider_Changed"/>
-                                        <local:Digits x:Name="GapText" Foreground="{StaticResource Dim}"
-                                                      HorizontalAlignment="Right" VerticalAlignment="Center"/>
-                                    </Grid>
-                                </Button>
-                                <Button Style="{StaticResource RowButton}" Click="CompactMusicAnimation_Click">
-                                    <Grid>
-                                        <local:Icon Style="{StaticResource RowIcon}" Kind="Stars"/>
-                                        <TextBlock Style="{StaticResource RowLabel}" Text="Волна в малом острове"/>
-                                        <local:Toggle x:Name="CompactMusicAnimationSwitch" Style="{StaticResource RowSwitch}"/>
-                                    </Grid>
-                                </Button>
-                                <Button Style="{StaticResource RowButton}" Click="CollapseDelay_Click">
-                                    <Grid>
-                                        <local:Icon Style="{StaticResource RowIcon}" Kind="Timer"/>
-                                        <TextBlock Style="{StaticResource RowLabel}" Text="Сворачивание, сек" Margin="38,0,130,0" TextTrimming="CharacterEllipsis"/>
-                                        <local:Segments x:Name="CollapseDelaySegments" Style="{StaticResource RowSegments}" Labels="0.5|1.5|3|5"/>
-                                    </Grid>
-                                </Button>
-                                <Button Style="{StaticResource RowButton}" Click="Glass_Click">
-                                    <Grid>
-                                        <local:Icon Style="{StaticResource RowIcon}" Kind="Sparkle"/>
-                                        <TextBlock Style="{StaticResource RowLabel}" Text="Стекло"/>
-                                        <local:Toggle x:Name="GlassSwitch" Style="{StaticResource RowSwitch}"/>
-                                    </Grid>
-                                </Button>
-                                <Border Style="{StaticResource RowDivider}"/>
-                                <Button Style="{StaticResource RowButton}" Click="Dots_Click">
-                                    <Grid>
-                                        <local:Icon Style="{StaticResource RowIcon}" Kind="Bars"/>
-                                        <TextBlock Style="{StaticResource RowLabel}" Text="Эквалайзер"/>
-                                        <local:Segments x:Name="DotsSegments" Style="{StaticResource RowSegments}" Labels="Полоски|Матрица"/>
-                                    </Grid>
-                                </Button>
-                                <Button Style="{StaticResource RowButton}" Click="SeekStyle_Click">
-                                    <Grid>
-                                        <local:Icon Style="{StaticResource RowIcon}" Kind="Segments"/>
-                                        <TextBlock Style="{StaticResource RowLabel}" Text="Полоса трека"/>
-                                        <local:Segments x:Name="SeekStyleSegments" Style="{StaticResource RowSegments}" Labels="Сплошная|По строкам"/>
-                                    </Grid>
-                                </Button>
-                                <Button Style="{StaticResource RowButton}" Click="SeekHover_Click">
-                                    <Grid>
-                                        <local:Icon Style="{StaticResource RowIcon}" Kind="Bulge"/>
-                                        <TextBlock Style="{StaticResource RowLabel}" Text="Под курсором"/>
-                                        <local:Segments x:Name="SeekHoverSegments" Style="{StaticResource RowSegments}" Labels="Лупа|Строка|Волна"/>
-                                    </Grid>
-                                </Button>
-                                <Button Style="{StaticResource RowButton}" Click="SeekGlow_Click">
-                                    <Grid>
-                                        <local:Icon Style="{StaticResource RowIcon}" Kind="Sparkle"/>
-                                        <TextBlock Style="{StaticResource RowLabel}" Text="Свечение полосы"/>
-                                        <local:Toggle x:Name="SeekGlowSwitch" Style="{StaticResource RowSwitch}"/>
-                                    </Grid>
-                                </Button>
-                                <Button Style="{StaticResource RowButton}" Click="CompactProgress_Click">
-                                    <Grid>
-                                        <local:Icon Style="{StaticResource RowIcon}" Kind="Rim"/>
-                                        <TextBlock Style="{StaticResource RowLabel}" Text="В компакте"/>
-                                        <local:Segments x:Name="CompactProgressSegments" Style="{StaticResource RowSegments}" Labels="Выкл|Кольцо|Заливка"/>
-                                    </Grid>
-                                </Button>
-                                <Button Style="{StaticResource RowButton}" Click="BackdropRow_Click">
-                                    <Grid>
-                                        <local:Icon Style="{StaticResource RowIcon}" Kind="Stars"/>
-                                        <TextBlock Style="{StaticResource RowLabel}" Text="Фон плеера"/>
-                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                                            <TextBlock x:Name="BackdropText" Foreground="{StaticResource Dim}" VerticalAlignment="Center"/>
-                                            <local:Icon x:Name="BackdropChevron" Style="{StaticResource RowChevron}" Margin="8,1,0,0"
-                                                        RenderTransformOrigin="0.5,0.5">
-                                                <local:Icon.RenderTransform>
-                                                    <RotateTransform/>
-                                                </local:Icon.RenderTransform>
-                                            </local:Icon>
-                                        </StackPanel>
-                                    </Grid>
-                                </Button>
-                                <Border x:Name="BackdropTiles" Height="0" Visibility="Collapsed" ClipToBounds="True">
-                                    <UniformGrid x:Name="BackdropStrip" Rows="1" Height="64" Margin="4,2,4,0" VerticalAlignment="Top" Opacity="0">
-                                        <RadioButton Style="{StaticResource Tile}" Tag="Свечение" Click="BackdropTile_Click">
-                                            <local:BackdropPreview Kind="Glow"/>
-                                        </RadioButton>
-                                        <RadioButton Style="{StaticResource Tile}" Tag="Матрица" Click="BackdropTile_Click">
-                                            <local:BackdropPreview Kind="Matrix"/>
-                                        </RadioButton>
-                                        <RadioButton Style="{StaticResource Tile}" Tag="Звёзды" Click="BackdropTile_Click">
-                                            <local:BackdropPreview Kind="Stars"/>
-                                        </RadioButton>
-                                        <RadioButton Style="{StaticResource Tile}" Tag="Вместе" Click="BackdropTile_Click">
-                                            <local:BackdropPreview Kind="MatrixAndStars"/>
-                                        </RadioButton>
-                                        <RadioButton Style="{StaticResource Tile}" Tag="Обложка" Click="BackdropTile_Click">
-                                            <local:BackdropPreview Kind="Cover"/>
-                                        </RadioButton>
-                                    </UniformGrid>
-                                </Border>
-                                <Button Style="{StaticResource RowButton}" Click="LyricChangeRow_Click">
-                                    <Grid>
-                                        <local:Icon Style="{StaticResource RowIcon}" Kind="Lines"/>
-                                        <TextBlock Style="{StaticResource RowLabel}" Text="Смена строки"/>
-                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                                            <TextBlock x:Name="LyricChangeText" Foreground="{StaticResource Dim}" VerticalAlignment="Center"/>
-                                            <local:Icon x:Name="LyricChangeChevron" Style="{StaticResource RowChevron}" Margin="8,1,0,0"
-                                                        RenderTransformOrigin="0.5,0.5">
-                                                <local:Icon.RenderTransform>
-                                                    <RotateTransform/>
-                                                </local:Icon.RenderTransform>
-                                            </local:Icon>
-                                        </StackPanel>
-                                    </Grid>
-                                </Button>
-                                <Border x:Name="LyricChangeTiles" Height="0" Visibility="Collapsed" ClipToBounds="True">
-                                    <UniformGrid x:Name="LyricChangeStrip" Rows="1" Height="64" Margin="6,2,6,0" VerticalAlignment="Top" Opacity="0">
-                                        <RadioButton Style="{StaticResource Tile}" Tag="Плавно" Click="LyricChangeTile_Click">
-                                            <local:LyricPreview Change="Smooth"/>
-                                        </RadioButton>
-                                        <RadioButton Style="{StaticResource Tile}" Tag="Волна" Click="LyricChangeTile_Click">
-                                            <local:LyricPreview Change="Wave"/>
-                                        </RadioButton>
-                                        <RadioButton Style="{StaticResource Tile}" Tag="Барабан" Click="LyricChangeTile_Click">
-                                            <local:LyricPreview Change="Drum"/>
-                                        </RadioButton>
-                                    </UniformGrid>
-                                </Border>
-                                <Button Style="{StaticResource RowButton}" Click="HoverRow_Click">
-                                    <Grid>
-                                        <local:Icon Style="{StaticResource RowIcon}" Kind="Pointer"/>
-                                        <TextBlock Style="{StaticResource RowLabel}" Text="Наведение"/>
-                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                                            <TextBlock x:Name="HoverText" Foreground="{StaticResource Dim}" VerticalAlignment="Center"/>
-                                            <local:Icon x:Name="HoverChevron" Style="{StaticResource RowChevron}" Margin="8,1,0,0"
-                                                        RenderTransformOrigin="0.5,0.5">
-                                                <local:Icon.RenderTransform>
-                                                    <RotateTransform/>
-                                                </local:Icon.RenderTransform>
-                                            </local:Icon>
-                                        </StackPanel>
-                                    </Grid>
-                                </Button>
-                                <Border x:Name="HoverTiles" Height="0" Visibility="Collapsed" ClipToBounds="True">
-                                    <UniformGrid x:Name="HoverStrip" Rows="1" Height="64" Margin="6,2,6,0" VerticalAlignment="Top" Opacity="0">
-                                        <RadioButton Style="{StaticResource Tile}" Tag="Диск" Click="HoverTile_Click">
-                                            <local:HoverPreview Kind="Disc"/>
-                                        </RadioButton>
-                                        <RadioButton Style="{StaticResource Tile}" Tag="Магнит" Click="HoverTile_Click">
-                                            <local:HoverPreview Kind="Magnet"/>
-                                        </RadioButton>
-                                        <RadioButton Style="{StaticResource Tile}" Tag="Перетекание" Click="HoverTile_Click">
-                                            <local:HoverPreview Kind="Flow"/>
-                                        </RadioButton>
-                                    </UniformGrid>
-                                </Border>
-                                <Border Style="{StaticResource RowDivider}"/>
-                                <Grid Height="40" Margin="12,0">
-                                    <local:Icon Style="{StaticResource RowIcon}" Kind="Drop"/>
-                                    <TextBlock Style="{StaticResource RowLabel}" Text="Акцентный цвет" FontSize="13.5"/>
-                                    <TextBlock x:Name="AccentText" FontSize="13.5" Foreground="{StaticResource Dim}"
-                                               HorizontalAlignment="Right" VerticalAlignment="Center"/>
-                                </Grid>
-                                <UniformGrid x:Name="AccentStrip" Rows="1" Height="30" Margin="8,0">
-                                    <RadioButton Style="{StaticResource Swatch}" Tag="Из обложки" Click="Accent_Click">
-                                        <RadioButton.Background>
-                                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                                                <GradientStop Color="#FF375F" Offset="0"/>
-                                                <GradientStop Color="#FFD60A" Offset="0.35"/>
-                                                <GradientStop Color="#30D158" Offset="0.65"/>
-                                                <GradientStop Color="#0A84FF" Offset="1"/>
-                                            </LinearGradientBrush>
-                                        </RadioButton.Background>
-                                    </RadioButton>
-                                    <RadioButton Style="{StaticResource Swatch}" Background="#FFFFFF" Tag="Белый" Click="Accent_Click"/>
-                                    <RadioButton Style="{StaticResource Swatch}" Background="#FF453A" Tag="Красный" Click="Accent_Click"/>
-                                    <RadioButton Style="{StaticResource Swatch}" Background="#FF9F0A" Tag="Оранжевый" Click="Accent_Click"/>
-                                    <RadioButton Style="{StaticResource Swatch}" Background="#FFD60A" Tag="Жёлтый" Click="Accent_Click"/>
-                                    <RadioButton Style="{StaticResource Swatch}" Background="#30D158" Tag="Зелёный" Click="Accent_Click"/>
-                                    <RadioButton Style="{StaticResource Swatch}" Background="#64D2FF" Tag="Голубой" Click="Accent_Click"/>
-                                    <RadioButton Style="{StaticResource Swatch}" Background="#0A84FF" Tag="Синий" Click="Accent_Click"/>
-                                    <RadioButton Style="{StaticResource Swatch}" Background="#BF5AF2" Tag="Фиолетовый" Click="Accent_Click"/>
-                                    <RadioButton Style="{StaticResource Swatch}" Background="#FF375F" Tag="Розовый" Click="Accent_Click"/>
-                                </UniformGrid>
-                            </local:RowList>
-                        </Canvas>
-                    </Border>
-                </Grid>
 
                 <Grid x:Name="ShelfView" Width="380" Height="136" HorizontalAlignment="Center" VerticalAlignment="Top">
                     <Grid Height="22" Margin="22,12,16,0" VerticalAlignment="Top">

@@ -116,22 +116,34 @@ public partial class MainWindow
 
     void UpdateSwitches(bool animate)
     {
+        if (_views.ContainsKey(View.Settings)) SyncSettingsSwitches(animate);
+        if (_views.ContainsKey(View.Lyrics)) SyncLyricsSwitches(animate);
+        if (_views.ContainsKey(View.Look))
+        {
+            CompactMusicAnimationSwitch.Set(Settings.CompactMusicAnimation, animate);
+            CollapseDelaySegments.Set(Settings.CollapseDelayChoice, animate);
+        }
+        SyncDiscordSwitches(animate);
+    }
+
+    void SyncSettingsSwitches(bool animate)
+    {
         LyricsState.Text = Settings.Lyrics ? "Вкл" : "Выкл";
-        LyricsSwitch.Set(Settings.Lyrics, animate);
-        LyricEffectsSwitch.Set(Settings.LyricEffects, animate);
-        PointerLyricSegments.Set(Settings.PointerLyric ? FirstPointerLyricShape + (int)Settings.PointerLyricShape : PointerLyricOff, animate);
-        LyricPartingSwitch.Set(Settings.LyricParting, animate);
         RimSwitch.Set(Settings.Rim, animate);
         AppVolumeSwitch.Set(Settings.AppVolume, animate);
         MusicSwitch.Set(Settings.Music, animate);
-        SyncDiscordSwitches(animate);
         NetworkSwitch.Set(Settings.Network, animate);
         WeatherSwitch.Set(Settings.Weather, animate);
         FullscreenSwitch.Set(Settings.HideFullscreen, animate);
         AutostartSwitch.Set(Autostart.Enabled, animate);
-        CompactMusicAnimationSwitch.Set(Settings.CompactMusicAnimation, animate);
-        CollapseDelaySegments.Set(Settings.CollapseDelayChoice, animate);
+    }
 
+    void SyncLyricsSwitches(bool animate)
+    {
+        LyricsSwitch.Set(Settings.Lyrics, animate);
+        LyricEffectsSwitch.Set(Settings.LyricEffects, animate);
+        PointerLyricSegments.Set(Settings.PointerLyric ? FirstPointerLyricShape + (int)Settings.PointerLyricShape : PointerLyricOff, animate);
+        LyricPartingSwitch.Set(Settings.LyricParting, animate);
         for (int i = 0; i < SourceChips.Children.Count; i++)
             ((ToggleButton)SourceChips.Children[i]).IsChecked = Settings.LyricSources.HasFlag((LyricSource)(1 << i));
     }
@@ -142,15 +154,37 @@ public partial class MainWindow
         else if (await _updater.InstallAsync()) FinishUpdate();
     }
 
-    void RefreshUpdatePage()
+    readonly record struct UpdateSnapshot(Updater.Stage Stage, bool Loading, bool Found, Version Version);
+
+    UpdateSnapshot CurrentUpdateSnapshot()
     {
         Updater.Stage stage = _updater.State;
         bool loading = _updater.IsUpdating, found = loading || stage == Updater.Stage.Available;
-        Version version = found ? _updater.LatestVersion! : Updater.CurrentVersion;
+        return new(stage, loading, found, found ? _updater.LatestVersion ?? Updater.CurrentVersion : Updater.CurrentVersion);
+    }
 
-        UpdateText.Foreground = found ? _orange : _dim;
-        UpdateText.Text = loading ? _updater.Percent + "%" : "v" + version;
+    void RefreshUpdatePage()
+    {
+        var snapshot = CurrentUpdateSnapshot();
+        if (_views.ContainsKey(View.Settings)) SyncUpdateBadge(snapshot);
+        if (_views.ContainsKey(View.Update))
+        {
+            SyncUpdatePage(snapshot);
+            if (snapshot.Loading) SyncUpdatePageProgress();
+        }
+        if (snapshot.Loading) SyncLoadingProgress();
+        UpdateView();
+    }
 
+    void SyncUpdateBadge(UpdateSnapshot snapshot)
+    {
+        UpdateText.Foreground = snapshot.Found ? _orange : _dim;
+        UpdateText.Text = snapshot.Loading ? _updater.Percent + "%" : "v" + snapshot.Version;
+    }
+
+    void SyncUpdatePage(UpdateSnapshot snapshot)
+    {
+        var (stage, loading, found, version) = snapshot;
         UpdateVersion.Text = version.ToString();
         UpdateFrom.Text = stage switch
         {
@@ -178,19 +212,20 @@ public partial class MainWindow
         else UpdateButton.ClearValue(BackgroundProperty);
         UpdateButton.Foreground = found ? Brushes.Black : Brushes.White;
 
-        if (loading) ShowUpdateProgress();
         FitUpdatePage();
-        UpdateView();
     }
 
-    void ShowUpdateProgress()
+    void SyncUpdatePageProgress()
     {
         bool installing = _updater.State == Updater.Stage.Installing;
         UpdateBytes.Text = installing ? "Устанавливаю обновление…" : $"{_updater.DownloadedBytes >> MegabyteShift} из {_updater.TotalBytes >> MegabyteShift} МБ";
-        LoadingText.Text = installing ? "Установка…" : _updater.Percent + "%";
-        var fill = new DoubleAnimation(_updater.Percent / 100.0, Ms(200));
-        UpdateRing.BeginAnimation(Ring.ProgressProperty, fill);
-        LoadingRing.BeginAnimation(Ring.ProgressProperty, fill);
+        UpdateRing.BeginAnimation(Ring.ProgressProperty, new DoubleAnimation(_updater.Percent / 100.0, Ms(200)));
+    }
+
+    void SyncLoadingProgress()
+    {
+        LoadingText.Text = _updater.State == Updater.Stage.Installing ? "Установка…" : _updater.Percent + "%";
+        LoadingRing.BeginAnimation(Ring.ProgressProperty, new DoubleAnimation(_updater.Percent / 100.0, Ms(200)));
     }
 
     void FitUpdatePage()
@@ -213,6 +248,7 @@ public partial class MainWindow
 
     void ApplyUpdateNotesScroll()
     {
+        if (!_views.TryGetValue(View.Update, out var page) || !page.IsVisible) return;
         double scrolled = Math.Min(_updateNotesScroll.Value, UpdateNotesOverflow);
         UpdateNotesMove.Y = -scrolled;
         UpdateNotesEdgeTop.Color = EdgeFade(scrolled);
@@ -378,6 +414,7 @@ public partial class MainWindow
 
     void ApplyLookScroll()
     {
+        if (!_views.TryGetValue(View.Look, out var page) || !page.IsVisible) return;
         double scrolled = _lookScroll.Value;
         LookEdgeTop.Color = EdgeFade(scrolled);
         LookEdgeBottom.Color = EdgeFade(LookOverflow - scrolled);
@@ -398,6 +435,7 @@ public partial class MainWindow
 
     void RefreshLookPage()
     {
+        if (!_views.ContainsKey(View.Look)) return;
         SizeText.Text = Settings.Scale + "%";
         GapText.Text = Settings.Gap + " px";
         SizeSlider.Set(Settings.Scale, LookView.IsVisible);

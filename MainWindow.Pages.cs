@@ -1,0 +1,112 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Media;
+
+namespace DynamicIsland;
+
+public partial class MainWindow
+{
+    static T PageElement<T>(Grid page, string name) where T : class =>
+        page.FindName(name) as T ?? throw new InvalidOperationException($"Missing {typeof(T).Name} {name} on {page.Name}.");
+
+    FrameworkElement EnsureView(View key)
+    {
+        if (_views.TryGetValue(key, out var existing)) return existing;
+
+        var template = (DataTemplate)Host.Resources["Lazy" + key];
+        var page = (Grid)template.LoadContent();
+        PrepareView(page);
+        _views.Add(key, page);
+        Host.Children.Add(page);
+
+        switch (key)
+        {
+            case View.Settings:
+                SyncSettingsSwitches(false);
+                SyncUpdateBadge(CurrentUpdateSnapshot());
+                break;
+            case View.Look:
+                RefreshLookPage();
+                TintLookPreviews(Settings.Accent is { } own ? CoverPalette.Around(own) : _media.Palette);
+                break;
+            case View.Lyrics:
+                SyncLyricsSwitches(false);
+                break;
+            case View.Update:
+                var snapshot = CurrentUpdateSnapshot();
+                SyncUpdatePage(snapshot);
+                if (snapshot.Loading) SyncUpdatePageProgress();
+                break;
+        }
+        return page;
+    }
+
+    Grid SettingsView => (Grid)_views[View.Settings];
+    Toggle MusicSwitch => PageElement<Toggle>(SettingsView, nameof(MusicSwitch));
+    TextBlock LyricsState => PageElement<TextBlock>(SettingsView, nameof(LyricsState));
+    Toggle RimSwitch => PageElement<Toggle>(SettingsView, nameof(RimSwitch));
+    Toggle AppVolumeSwitch => PageElement<Toggle>(SettingsView, nameof(AppVolumeSwitch));
+    Toggle NetworkSwitch => PageElement<Toggle>(SettingsView, nameof(NetworkSwitch));
+    Toggle WeatherSwitch => PageElement<Toggle>(SettingsView, nameof(WeatherSwitch));
+    Toggle FullscreenSwitch => PageElement<Toggle>(SettingsView, nameof(FullscreenSwitch));
+    Toggle AutostartSwitch => PageElement<Toggle>(SettingsView, nameof(AutostartSwitch));
+    TextBlock UpdateText => PageElement<TextBlock>(SettingsView, nameof(UpdateText));
+
+    Grid LyricsPage => (Grid)_views[View.Lyrics];
+    Toggle LyricsSwitch => PageElement<Toggle>(LyricsPage, nameof(LyricsSwitch));
+    Toggle LyricEffectsSwitch => PageElement<Toggle>(LyricsPage, nameof(LyricEffectsSwitch));
+    Toggle LyricPartingSwitch => PageElement<Toggle>(LyricsPage, nameof(LyricPartingSwitch));
+    Segments PointerLyricSegments => PageElement<Segments>(LyricsPage, nameof(PointerLyricSegments));
+    UniformGrid SourceChips => PageElement<UniformGrid>(LyricsPage, nameof(SourceChips));
+
+    Grid UpdatePage => (Grid)_views[View.Update];
+    StackPanel UpdateBody => PageElement<StackPanel>(UpdatePage, nameof(UpdateBody));
+    TextBlock UpdateVersion => PageElement<TextBlock>(UpdatePage, nameof(UpdateVersion));
+    TextBlock UpdateFrom => PageElement<TextBlock>(UpdatePage, nameof(UpdateFrom));
+    StackPanel UpdateNotes => PageElement<StackPanel>(UpdatePage, nameof(UpdateNotes));
+    Border UpdateNotesBox => PageElement<Border>(UpdatePage, nameof(UpdateNotesBox));
+    GradientStop UpdateNotesEdgeTop => PageElement<GradientStop>(UpdatePage, nameof(UpdateNotesEdgeTop));
+    GradientStop UpdateNotesEdgeBottom => PageElement<GradientStop>(UpdatePage, nameof(UpdateNotesEdgeBottom));
+    TextBlock UpdateNotesText => PageElement<TextBlock>(UpdatePage, nameof(UpdateNotesText));
+    TranslateTransform UpdateNotesMove => PageElement<TranslateTransform>(UpdatePage, nameof(UpdateNotesMove));
+    Button UpdateButton => PageElement<Button>(UpdatePage, nameof(UpdateButton));
+    Grid UpdateLoad => PageElement<Grid>(UpdatePage, nameof(UpdateLoad));
+    Ring UpdateRing => PageElement<Ring>(UpdatePage, nameof(UpdateRing));
+    TextBlock UpdateBytes => PageElement<TextBlock>(UpdatePage, nameof(UpdateBytes));
+
+    Grid LookView => (Grid)_views[View.Look];
+    GradientStop LookEdgeTop => PageElement<GradientStop>(LookView, nameof(LookEdgeTop));
+    GradientStop LookEdgeBottom => PageElement<GradientStop>(LookView, nameof(LookEdgeBottom));
+    RowList LookRows => PageElement<RowList>(LookView, nameof(LookRows));
+    TranslateTransform LookMove => PageElement<TranslateTransform>(LookView, nameof(LookMove));
+    Button SizeRow => PageElement<Button>(LookView, nameof(SizeRow));
+    Scrubber SizeSlider => PageElement<Scrubber>(LookView, nameof(SizeSlider));
+    Digits SizeText => PageElement<Digits>(LookView, nameof(SizeText));
+    Button GapRow => PageElement<Button>(LookView, nameof(GapRow));
+    Scrubber GapSlider => PageElement<Scrubber>(LookView, nameof(GapSlider));
+    Digits GapText => PageElement<Digits>(LookView, nameof(GapText));
+    Toggle CompactMusicAnimationSwitch => PageElement<Toggle>(LookView, nameof(CompactMusicAnimationSwitch));
+    Segments CollapseDelaySegments => PageElement<Segments>(LookView, nameof(CollapseDelaySegments));
+    Toggle GlassSwitch => PageElement<Toggle>(LookView, nameof(GlassSwitch));
+    Segments DotsSegments => PageElement<Segments>(LookView, nameof(DotsSegments));
+    Segments SeekStyleSegments => PageElement<Segments>(LookView, nameof(SeekStyleSegments));
+    Segments SeekHoverSegments => PageElement<Segments>(LookView, nameof(SeekHoverSegments));
+    Toggle SeekGlowSwitch => PageElement<Toggle>(LookView, nameof(SeekGlowSwitch));
+    Segments CompactProgressSegments => PageElement<Segments>(LookView, nameof(CompactProgressSegments));
+    TextBlock BackdropText => PageElement<TextBlock>(LookView, nameof(BackdropText));
+    Icon BackdropChevron => PageElement<Icon>(LookView, nameof(BackdropChevron));
+    Border BackdropTiles => PageElement<Border>(LookView, nameof(BackdropTiles));
+    UniformGrid BackdropStrip => PageElement<UniformGrid>(LookView, nameof(BackdropStrip));
+    TextBlock LyricChangeText => PageElement<TextBlock>(LookView, nameof(LyricChangeText));
+    Icon LyricChangeChevron => PageElement<Icon>(LookView, nameof(LyricChangeChevron));
+    Border LyricChangeTiles => PageElement<Border>(LookView, nameof(LyricChangeTiles));
+    UniformGrid LyricChangeStrip => PageElement<UniformGrid>(LookView, nameof(LyricChangeStrip));
+    TextBlock HoverText => PageElement<TextBlock>(LookView, nameof(HoverText));
+    Icon HoverChevron => PageElement<Icon>(LookView, nameof(HoverChevron));
+    Border HoverTiles => PageElement<Border>(LookView, nameof(HoverTiles));
+    UniformGrid HoverStrip => PageElement<UniformGrid>(LookView, nameof(HoverStrip));
+    TextBlock AccentText => PageElement<TextBlock>(LookView, nameof(AccentText));
+    UniformGrid AccentStrip => PageElement<UniformGrid>(LookView, nameof(AccentStrip));
+
+}

@@ -201,8 +201,13 @@ public partial class MainWindow
         MiniWash.Tint(palette, time);
         PlayerMatrix.Tint(palette, time);
         PlayerLyricWait.Tint(palette, time);
-        foreach (RadioButton tile in BackdropStrip.Children) ((BackdropPreview)tile.Content).Tint(palette);
+        if (_views.ContainsKey(View.Look)) TintLookPreviews(palette);
         SyncRim();
+    }
+
+    void TintLookPreviews(Color[] palette)
+    {
+        foreach (RadioButton tile in BackdropStrip.Children) ((BackdropPreview)tile.Content).Tint(palette);
     }
 
     void SyncBackdrop()

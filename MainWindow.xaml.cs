@@ -165,14 +165,10 @@ public partial class MainWindow : Window
             [View.RecordBig] = RecordBigView,
             [View.RecordSet] = RecordSetView,
             [View.Menu] = MenuView,
-            [View.Settings] = SettingsView,
-            [View.Look] = LookView,
             [View.Shelf] = ShelfView,
             [View.Weather] = WeatherView,
             [View.Place] = PlaceView,
             [View.Qr] = QrView,
-            [View.Update] = UpdatePage,
-            [View.Lyrics] = LyricsPage,
             [View.Loading] = LoadingView,
             [View.Voice] = VoiceView,
             [View.VoiceBig] = VoiceBigView,
@@ -251,15 +247,17 @@ public partial class MainWindow : Window
         Deactivated += OnDeactivated;
     }
 
+    static void PrepareView(FrameworkElement view)
+    {
+        view.RenderTransformOrigin = new Point(0.5, 0.5);
+        view.RenderTransform = CreateViewTransforms();
+        view.Visibility = Visibility.Collapsed;
+        view.Opacity = 0;
+    }
+
     void PrepareViews()
     {
-        foreach (FrameworkElement view in _views.Values)
-        {
-            view.RenderTransformOrigin = new Point(0.5, 0.5);
-            view.RenderTransform = CreateViewTransforms();
-            view.Visibility = Visibility.Collapsed;
-            view.Opacity = 0;
-        }
+        foreach (FrameworkElement view in _views.Values) PrepareView(view);
         foreach (FrameworkElement backdrop in _backdrops.Values)
         {
             backdrop.Visibility = Visibility.Collapsed;
@@ -624,6 +622,7 @@ public partial class MainWindow : Window
         EndGrowFromBubble();
         View previous = _view;
         PillShape from = ShapeOf(previous);
+        FrameworkElement next = EnsureView(target);
         _view = target;
         if (target == View.MediaBig) UpdatePlayerLyrics(true);
         else ShowLyricsPlaceholder(false);
@@ -650,7 +649,7 @@ public partial class MainWindow : Window
                 if (view != MediaBigView && view.IsVisible) SetPlayerLayer(view, false, 0);
             SetPlayerLayer(MediaBigView, true, 0);
         }
-        else SwitchView(_views[target], MenuDirection(previous, target));
+        else SwitchView(next, MenuDirection(previous, target));
         SwitchBackdrop(target);
         if (!App.Preview)
         {
@@ -698,10 +697,10 @@ public partial class MainWindow : Window
         View.Media => PillShapes[view] with { Width = _compactMediaWidth },
         View.MediaBig when _playerHasLyricRoom => PillShapes[view] with { Height = PlayerHeight + PlayerLyricsHeight },
         View.RecordSet => PillShapes[view] with { Width = RecordSetView.Width },
-        View.Update => PillShapes[view] with { Height = UpdatePage.Height },
+        View.Update when _views.TryGetValue(view, out var update) => PillShapes[view] with { Height = update.Height },
         View.Weather => PillShapes[view] with { Height = WeatherView.Height },
         View.Place => PillShapes[view] with { Height = PlaceView.Height },
-        View.Look => PillShapes[view] with { Height = LookView.Height },
+        View.Look when _views.TryGetValue(view, out var look) => PillShapes[view] with { Height = look.Height },
         View.Discord => PillShapes[view] with { Height = DiscordPage.Height },
         _ => PillShapes[view],
     };
