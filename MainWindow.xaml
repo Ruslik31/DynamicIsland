@@ -9,9 +9,7 @@
         FontFamily="./Fonts/#SF Pro Text, SF Pro Text, Segoe UI Variable Display, Segoe UI" Foreground="White">
 
     <Window.Resources>
-        <DataTemplate x:Key="IdleBassMascot">
-            <local:BassMascot Width="70" Height="34" Margin="0,0,8,0" HorizontalAlignment="Right" IsHitTestVisible="False"/>
-        </DataTemplate>
+
         <SolidColorBrush x:Key="Dim" Color="#99FFFFFF"/>
         <SolidColorBrush x:Key="Orange" Color="#FF9F0A"/>
         <SolidColorBrush x:Key="Green" Color="#30D158"/>

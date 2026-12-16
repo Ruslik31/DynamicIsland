@@ -92,8 +92,12 @@ public partial class MainWindow
     {
         if (enabled && _idleBass == null)
         {
-            _idleBass = (BassMascot)((DataTemplate)Resources["IdleBassMascot"]).LoadContent();
-            IdleView.Children.Add(_idleBass);
+            _idleBass = new BassMascot
+            {
+                Width = BassBadgeWidth, Height = 34 + BassMascot.RimHeadroom,
+                PeeksAboveRim = true, IsHitTestVisible = false, Visibility = Visibility.Collapsed
+            };
+            BassLayer.Children.Add(_idleBass);
             _musicBass = new BassMascot
             {
                 Width = BassBadgeWidth, Height = 34 + BassMascot.RimHeadroom,
@@ -104,13 +108,13 @@ public partial class MainWindow
         }
         else if (!enabled && _idleBass != null)
         {
-            IdleView.Children.Remove(_idleBass);
+            BassLayer.Children.Remove(_idleBass);
             _idleBass = null;
             if (_musicBass != null) BassLayer.Children.Remove(_musicBass);
             _musicBass = null;
         }
         bool showIdle = _idleBass != null && !Settings.GameMode;
-        _idleBass?.SetVisible(showIdle);
+
         IdleView.Width = showIdle ? IdleWidthWithBass : PillShapes[View.Idle].Width;
         IdleClock.Margin = showIdle ? new Thickness(0, 0, 67, 0) : new Thickness(0);
         var lyricMargin = new Thickness(36, 0, showIdle ? 81 : 41, 0);
@@ -188,7 +192,11 @@ public partial class MainWindow
         if (_discordBass is { } callBass && (callBass.Visibility == Visibility.Visible) != voice)
             callBass.SetVisible(voice);
 
-        BassMascot? active = voice ? _discordBass : _musicBass;
+        bool idle = _view == View.Idle && !IsConcealed && !Settings.GameMode && pill.Width >= 130;
+        if (_idleBass is { } idleBass && (idleBass.Visibility == Visibility.Visible) != idle)
+            idleBass.SetVisible(idle);
+
+        BassMascot? active = voice ? _discordBass : idle ? _idleBass : _musicBass;
         if (active is not { IsVisible: true } bass) return;
         const double headroom = BassMascot.RimHeadroom;
         double inset = _view == View.VoiceBig ? 16 : 8;
