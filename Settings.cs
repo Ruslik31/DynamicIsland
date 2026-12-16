@@ -68,6 +68,8 @@ enum CompactProgress
     Wash,
 }
 
+enum IslandMode { Normal, Game, Economy }
+
 static class Settings
 {
     const string Key = @"Software\DiscordIsland";
@@ -98,6 +100,33 @@ static class Settings
     static bool _lyrics = ReadSwitch(nameof(Lyrics)), _lyricEffects = ReadSwitch(nameof(LyricEffects));
     static bool _network = ReadSwitch(nameof(Network)), _hideFullscreen = ReadSwitch(nameof(HideFullscreen), false);
     static bool _rim = ReadSwitch(nameof(Rim)), _appVolume = ReadSwitch(nameof(AppVolume));
+    static bool _autoHide = ReadSwitch(nameof(AutoHide), false);
+    static IslandMode _mode = ResolveMode(Read(nameof(Mode), -1));
+    static string _monitor = Read(nameof(Monitor), "");
+
+    internal static IslandMode ResolveMode(int saved) =>
+        Enum.IsDefined((IslandMode)saved) ? (IslandMode)saved : IslandMode.Normal;
+
+    public static bool AutoHide
+    {
+        get => _autoHide;
+        set => Write(nameof(AutoHide), _autoHide = value);
+    }
+
+    public static IslandMode Mode
+    {
+        get => _mode;
+        set => Write(nameof(Mode), (int)(_mode = value));
+    }
+
+    public static bool GameMode => Mode == IslandMode.Game;
+    public static bool Economy => Mode == IslandMode.Economy;
+
+    public static string Monitor
+    {
+        get => _monitor;
+        set => Write(nameof(Monitor), _monitor = value, RegistryValueKind.String);
+    }
     static bool _weather = ReadSwitch(nameof(Weather));
     static bool _activities = ReadSwitch(nameof(Activities), false);
     static bool _pointerLyric = ReadSwitch(nameof(PointerLyric), false);

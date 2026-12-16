@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 
 namespace DynamicIsland;
@@ -85,6 +86,67 @@ sealed class AudioService : IDisposable
             App.Log(ex);
         }
         return found;
+    }
+
+    internal sealed record Channel(uint? ProcessId, string Name, int Percent, bool Muted);
+
+    public List<Channel> Channels()
+    {
+        var channels = new List<Channel>();
+        if (TryGetVolume(out float level, out bool muted))
+            channels.Add(new(null, "Общая громкость", (int)Math.Round(level * 100), muted));
+
+        var seen = new HashSet<uint>();
+        VisitChannels((id, volume) =>
+        {
+            if (!seen.Add(id) || volume.GetMasterVolume(out float value) != 0 || volume.GetMute(out bool mute) != 0) return;
+            string name = "Системные звуки";
+            if (id != 0)
+            {
+                try
+                {
+                    using var process = Process.GetProcessById((int)id);
+                    name = process.ProcessName;
+                }
+                catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception)
+                {
+                    return;
+                }
+            }
+            channels.Add(new(id, name, (int)Math.Round(value * 100), mute));
+        });
+        return channels.OrderBy(c => c.ProcessId.HasValue).ThenBy(c => c.Name).ThenBy(c => c.ProcessId).ToList();
+    }
+
+    public void SetChannel(uint? process, int? percent, bool muted)
+    {
+        Guid context = Guid.Empty;
+        if (process == null)
+        {
+            RefreshDevice();
+            if (percent is int master)
+                _volume?.SetMasterVolumeLevelScalar(Math.Clamp(master, 0, 100) / 100f, ref context);
+            _volume?.SetMute(muted, ref context);
+            return;
+        }
+        VisitChannels((id, volume) =>
+        {
+            if (id != process) return;
+            if (percent is int value) volume.SetMasterVolume(Math.Clamp(value, 0, 100) / 100f, ref context);
+            volume.SetMute(muted, ref context);
+        });
+    }
+
+    static void VisitChannels(Action<uint, ISimpleAudioVolume> visit)
+    {
+        try
+        {
+            foreach (object session in Sessions())
+                if (session is IAudioSessionControl2 control && session is ISimpleAudioVolume volume
+                    && control.GetState(out int state) == 0 && state != SessionExpired && control.GetProcessId(out uint id) >= 0)
+                    visit(id, volume);
+        }
+        catch (COMException ex) { App.Log(ex); }
     }
 
     static IEnumerable<object> Sessions()

@@ -52,7 +52,7 @@ public partial class MainWindow
 
     void OnNetworkChanged(NetworkService.State was, NetworkService.State now)
     {
-        if (!Settings.Network) return;
+        if (!Settings.Network || Settings.GameMode) return;
 
         if (now.Vpn != was.Vpn)
         {

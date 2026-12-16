@@ -18,14 +18,14 @@ public partial class MainWindow : Window
         Idle, Media, Timer, Record, Volume, Charge, Headset, Focus, Toast, Notice, MediaBig, IdleBig, TimerBig, TimerSet, RecordBig, RecordSet,
         Menu, Settings, Look, Shelf, Weather, Place, Qr, Update, Lyrics, Loading,
         Voice, VoiceBig, Message, Discord, DiscordVoice, DiscordMessages,
-        Activities, Karaoke,
+        Activities, Karaoke, Mixer, Modes,
     }
 
     enum Panel
     {
         None, Player, Timer, TimerSet, Record, Menu, Settings, Look, Shelf, Weather, Place, Qr, Update, Lyrics,
         Voice, Discord, DiscordVoice, DiscordMessages,
-        Activities, Karaoke,
+        Activities, Karaoke, Mixer, Modes,
     }
 
     readonly record struct PillShape(double Width, double Height, double Radius);
@@ -49,8 +49,10 @@ public partial class MainWindow : Window
         [View.TimerSet] = new(350, 190, 38),
         [View.RecordBig] = new(340, 92, 40),
         [View.RecordSet] = new(320, 92, 40),
-        [View.Menu] = new(300, 390, 34),
-        [View.Settings] = new(320, 495, 34),
+        [View.Menu] = new(300, 432, 34),
+        [View.Mixer] = new(380, 140, 34),
+        [View.Settings] = new(320, 537, 34),
+        [View.Modes] = new(368, 330, 34),
         [View.Activities] = new(340, 172, 34),
         [View.Look] = new(352, LookHeight, 34),
         [View.Shelf] = new(380, 136, 34),
@@ -82,9 +84,9 @@ public partial class MainWindow : Window
         [View.MediaBig] = new(20, 20, 64, 22, 52, 38, 26, 1),
     };
 
-    static readonly View[] MenuPages = [View.Discord, View.Settings, View.Look, View.TimerSet, View.TimerBig, View.RecordSet, View.RecordBig, View.Shelf, View.Weather, View.Qr];
+    static readonly View[] MenuPages = [View.Discord, View.Mixer, View.Settings, View.Look, View.TimerSet, View.TimerBig, View.RecordSet, View.RecordBig, View.Shelf, View.Weather, View.Qr];
 
-    static readonly View[] SettingsPages = [View.Update, View.Lyrics, View.Activities];
+    static readonly View[] SettingsPages = [View.Update, View.Lyrics, View.Activities, View.Modes];
 
     static readonly View[] DiscordPages = [View.DiscordVoice, View.DiscordMessages];
 
@@ -191,7 +193,7 @@ public partial class MainWindow : Window
         _springs =
         [
             _width, _height, _radius, _scale, _offsetY, _userScale, _topGap, _bubbleSplit, _bubbleScale, _bubbleGrow, _islandShift, _islandShiftY, _bubbleDrag, _bubbleDragY, _musicBubbleWidth, _bubbleMusic, _bubbleRecord, _bubbleTimer, _bubbleShelf, _bubbleUpdate, _shelfBubbleWidth, _normalTransition, _bottomMusicScale, _bottomMusicWidth,
-            _pullHandleAlpha, _pullHandleWidth, _pullHandleHeight, _pullHandleOffsetY, _pullHandleDriftX,
+            _pullHandleAlpha, _pullHandleWidth, _pullHandleHeight, _pullHandleOffsetY, _pullHandleDriftX, _edgeShown, _edgePull,
             _shelfScroll, _lookScroll, _updateNotesScroll, _volumeOvershoot, _moveX, _coverScale, _coverSnapX, _coverSnapY, _lyricSnapX, _lyricSnapY, .. _spotSprings,
         ];
         _timerTint = new SolidColorBrush(_orange.Color);
@@ -215,6 +217,7 @@ public partial class MainWindow : Window
         _transientTimeout = new DelayedAction(EndTransient);
         _collapseTimeout = new DelayedAction(Collapse);
         _awayTimeout = new DelayedAction(ReturnFromAway);
+        _hideAtEdge = new DelayedAction(HideAtEdge);
         _overshootTimeout = new DelayedAction(ReleaseVolumeOvershoot);
         _dragLeaveTimeout = new DelayedAction(OnDragLeft);
         _placeSearch = new DelayedAction(SearchPlaces);
@@ -350,6 +353,7 @@ public partial class MainWindow : Window
             _ticker.Stop();
             _updateCheckTimer.Stop();
             _placeSearch.Cancel();
+            _hideAtEdge.Cancel();
             _searching?.Cancel();
             _shapeLoop.Stop();
             _eqLoop.Stop();
@@ -451,11 +455,11 @@ public partial class MainWindow : Window
 
     void CenterOnScreen()
     {
-        _baseLeft = (SystemParameters.PrimaryScreenWidth - Width) / 2;
-        Left = Math.Round(_baseLeft);
-        Top = 0;
+        _display = ChooseDisplay(Native.Displays(), App.Preview ? "" : Settings.Monitor, Native.ActiveMonitor(_hwnd), _display?.Handle);
         PlaceWindow(Math.Max(_width.Value, MinPillSize));
         _glass.Place();
+        if (_view == View.Modes) ModesPage.RefreshMonitor();
+        if (!App.Preview) CheckFullscreen();
     }
 
     void PlayIntro()
@@ -516,6 +520,11 @@ public partial class MainWindow : Window
             return;
         }
         Safely(PollVolume);
+        if (_ticks % 5 == 0)
+        {
+            if (_view == View.Mixer) Safely(RefreshMixer);
+            Safely(FollowWindow);
+        }
         if (_ticks % HeadsetReadTicks == 1) Safely(() => ReadHeadset(_audio.Device));
         Safely(() => UpdateLyric());
         Safely(UpdatePointerLyric);
@@ -544,8 +553,10 @@ public partial class MainWindow : Window
         View target = _forcedView ?? _panel switch
         {
             Panel.Menu => View.Menu,
+            Panel.Mixer => View.Mixer,
             Panel.Settings => View.Settings,
             Panel.Activities => View.Activities,
+            Panel.Modes => View.Modes,
             Panel.Look => View.Look,
             Panel.Update => View.Update,
             Panel.Lyrics => View.Lyrics,
@@ -629,6 +640,8 @@ public partial class MainWindow : Window
         View previous = _view;
         PillShape from = ShapeOf(previous);
         FrameworkElement next = EnsureView(target);
+        if (target == View.Mixer) RefreshMixer();
+        if (target == View.Modes) ModesPage.Refresh(false);
         _view = target;
         if (previous == View.Activities || target == View.Activities) SyncActivityReader();
         if (target == View.Karaoke) UpdateKaraoke();
@@ -708,6 +721,7 @@ public partial class MainWindow : Window
         View.Update when _views.TryGetValue(view, out var update) => PillShapes[view] with { Height = update.Height },
         View.Activities when _views.TryGetValue(view, out var activities) => PillShapes[view] with { Height = activities.Height },
         View.Weather when _views.TryGetValue(view, out var weather) => PillShapes[view] with { Height = weather.Height },
+        View.Mixer when _views.TryGetValue(view, out var mixer) => PillShapes[view] with { Height = mixer.Height },
         View.Place => PillShapes[view] with { Height = PlaceView.Height },
         View.Look when _views.TryGetValue(view, out var look) => PillShapes[view] with { Height = look.Height },
         View.Discord => PillShapes[view] with { Height = DiscordPage.Height },

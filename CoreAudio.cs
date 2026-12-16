@@ -172,6 +172,7 @@ interface ISimpleAudioVolume
     [PreserveSig] int SetMasterVolume(float level, ref Guid context);
     [PreserveSig] int GetMasterVolume(out float level);
     [PreserveSig] int SetMute([MarshalAs(UnmanagedType.Bool)] bool mute, ref Guid context);
+    [PreserveSig] int GetMute([MarshalAs(UnmanagedType.Bool)] out bool mute);
 }
 
 [ComImport, Guid("1CB9AD4C-DBFA-4C32-B178-C2F568A703B2"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]

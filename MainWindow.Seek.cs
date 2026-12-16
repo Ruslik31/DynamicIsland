@@ -30,7 +30,7 @@ public partial class MainWindow
 
     (TimeSpan, TimeSpan, double, bool) SeekState => (_media.Position, _media.Duration, _media.Progress, _media.HasBarPosition);
 
-    bool SeekIsConcealed => (_hiddenByFullscreen || _sentAway) && !_ringing;
+    bool SeekIsConcealed => IsConcealed;
 
     void WakeSeek()
     {

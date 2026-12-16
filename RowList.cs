@@ -63,12 +63,17 @@ public sealed class RowList : StackPanel
         UpdateHighlight();
     }
 
+    internal Func<Visual, FrameworkElement?>? NestedRow { get; set; }
+
     void UpdateHighlight()
     {
-        ButtonBase? row = InternalChildren.OfType<ButtonBase>().FirstOrDefault(button => button.IsMouseOver);
+        FrameworkElement? row = InternalChildren.OfType<ButtonBase>().FirstOrDefault(button => button.IsMouseOver);
+        if (row == null && IsMouseOver && Mouse.DirectlyOver is Visual hit)
+            row = NestedRow?.Invoke(hit);
         if (row != null) MoveTo(row);
 
-        bool lit = row != null, pressed = row is { IsPressed: true };
+        bool lit = row != null;
+        bool pressed = row is ButtonBase button ? button.IsPressed : row is { IsMouseCaptureWithin: true };
         if (lit != _lit) _shown.Tune(lit ? 420 : 90, lit ? 41 : 19);
         if (pressed != _pressed) _squish.Tune(pressed ? 700 : 380, pressed ? 44 : 16);
         _lit = lit;
@@ -78,9 +83,18 @@ public sealed class RowList : StackPanel
         _loop.Start();
     }
 
-    void MoveTo(ButtonBase row)
+    void MoveTo(FrameworkElement row)
     {
-        double top = VisualTreeHelper.GetOffset(row).Y, bottom = top + row.RenderSize.Height;
+        var parent = VisualTreeHelper.GetParent(row);
+        double top = parent == this ? VisualTreeHelper.GetOffset(row).Y : row.TranslatePoint(default, this).Y;
+        double bottom = top + row.RenderSize.Height;
+        for (var node = parent; node != this && node != null; node = VisualTreeHelper.GetParent(node))
+        {
+            if (node is not ScrollViewer scroll) continue;
+            double start = scroll.TranslatePoint(default, this).Y;
+            top = Math.Max(top, start);
+            bottom = Math.Min(bottom, start + scroll.ViewportHeight);
+        }
         if (_shown.Value < HiddenBelow)
         {
             _top.Snap(top);

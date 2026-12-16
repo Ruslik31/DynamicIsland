@@ -44,7 +44,7 @@ public partial class MainWindow
     readonly Spring[] _springs;
     Rect _clipRect = Rect.Empty;
     double _bottomClipWidth, _sideClipWidth;
-    double _clipRadius, _baseLeft;
+    double _clipRadius;
     bool _morphing, _growing;
     readonly Spring _islandShiftY = new(0, 300, 30);
     bool _returningToBottomMusic, _openingFromBottomMusic, _fadingInBottomPlayer;
@@ -85,7 +85,8 @@ public partial class MainWindow
         UpdateBubbleTargets(compact);
         SyncEq();
         UpdatePullHandleTargets();
-        _offsetY.Target = (_hiddenByFullscreen || _sentAway) && !_ringing ? -(shape.Height + OffscreenMargin + Settings.Gap * 100.0 / Settings.Scale) : 0;
+        UpdateEdge();
+        _offsetY.Target = IsConcealed ? -(shape.Height + OffscreenMargin + Settings.Gap * 100.0 / Settings.Scale) : 0;
         _scale.Target = dragging ? 1 : _pressed ? (compact ? PressedScale : PressedOpenScale) : _hovered && compact ? HoverScale : 1;
         _bubbleScale.Target = _bubblePressed ? PressedScale : _bubbleHovered ? HoverScale : 1;
         _bottomMusicScale.Target = _bottomMusicPressed ? PressedScale : _bottomMusicHovered ? HoverScale : 1;
@@ -251,7 +252,8 @@ public partial class MainWindow
     (double Left, double Right) MoveRange(double pillWidth, double bubbleSplit)
     {
         double size = Math.Max(_userScale.Value, MinScale);
-        double reach = SystemParameters.PrimaryScreenWidth / 2 - ScreenEdgeMargin - pillWidth * size / 2;
+        double available = _display is { } display ? display.Bounds.Width / display.Scale : SystemParameters.PrimaryScreenWidth;
+        double reach = available / 2 - ScreenEdgeMargin - pillWidth * size / 2;
         double bubble = (BubbleGap + Bubble.Width) * size * Math.Clamp(bubbleSplit, 0, 1);
         return (Math.Max(reach, 0), Math.Max(reach - bubble, 0));
     }
@@ -259,10 +261,17 @@ public partial class MainWindow
     void PlaceWindow(double pillWidth)
     {
         (double left, double right) = MoveRange(pillWidth, _bubbleSplit.Value);
-        double at = Math.Round(_baseLeft + Math.Clamp(_moveX.Value, -left, right));
-        if (at == Left) return;
+        double move = Math.Clamp(_moveX.Value, -left, right);
+        if (_display is { } display)
+        {
+            if (Native.PlaceOnDisplay(_hwnd, display, Width, move) && _glass.IsOn) _glass.Place();
+            return;
+        }
 
+        double at = Math.Round((SystemParameters.PrimaryScreenWidth - Width) / 2 + move);
+        if (at == Left && Top == 0) return;
         Left = at;
+        Top = 0;
         if (_glass.IsOn) _glass.Place();
     }
 
@@ -277,7 +286,7 @@ public partial class MainWindow
     bool AdvanceShape(double dt)
     {
         // Avoid skipping most of a transition after a late frame or a layout stall.
-        if (_morphing && _grab == Grab.None) dt = Math.Min(dt, 1.0 / 40);
+        if (_morphing && _grab == Grab.None && FrameLoop.ModeMinimum == 0) dt = Math.Min(dt, 1.0 / 40);
         bool moving = false;
         foreach (Spring spring in _springs) moving |= spring.Advance(dt);
         if (_returningToBottomMusic && SpringAtRest(_width) && SpringAtRest(_height) &&
@@ -340,6 +349,7 @@ public partial class MainWindow
         PlaceCoverAndBars(pill);
         PlaceBubble(pill, r, scale);
         PlaceGestureHints(pill);
+        PlaceEdge();
 
         Geometry? outer = Body.OuterGeometry;
         if (pill != _clipRect || r != _clipRadius || !ReferenceEquals(Shadow.Data, outer))
@@ -398,6 +408,7 @@ public partial class MainWindow
         if (Bubble.IsVisible) RegionPiece(Bubble, Bubble.RenderSize.Height / 2, pieces, dpi);
         if (BottomMusic.IsVisible) RegionPiece(BottomMusic, BottomMusic.RenderSize.Height / 2, pieces, dpi);
         if (PullHandle.IsVisible) RegionPiece(PullHandle, PullHandle.RenderSize.Height / 2, pieces, dpi);
+        if (EdgeZone.IsVisible) RegionPiece(EdgeZone, 6, pieces, dpi);
         if (ReturnVoiceLayer.IsVisible) RegionPiece(ReturnVoiceLayer, ReturnVoiceLayer.RenderSize.Height / 2, pieces, dpi);
         var next = System.Runtime.InteropServices.CollectionsMarshal.AsSpan(pieces);
         if (next.SequenceEqual(_region)) return;
@@ -477,17 +488,17 @@ public partial class MainWindow
 
     void SyncGlass(bool animate)
     {
-        if (Settings.Glass)
+        if (Settings.Glass && !Settings.GameMode)
         {
             _glass.Show();
             Reshape();
         }
-        Body.Thin(Settings.Glass, animate ? GlassTime : TimeSpan.Zero, HideGlassOnceCovered);
+        Body.Thin(Settings.Glass && !Settings.GameMode, animate ? GlassTime : TimeSpan.Zero, HideGlassOnceCovered);
     }
 
     void HideGlassOnceCovered()
     {
-        if (Settings.Glass || !_glass.IsOn) return;
+        if ((Settings.Glass && !Settings.GameMode) || !_glass.IsOn) return;
         _glass.Hide();
         Reshape();
     }

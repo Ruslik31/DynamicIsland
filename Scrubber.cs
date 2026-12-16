@@ -46,6 +46,19 @@ public sealed class Scrubber : FrameworkElement
 
     public double Value { get; private set; }
 
+    public static readonly DependencyProperty LevelProperty = DependencyProperty.Register(
+        nameof(Level), typeof(double), typeof(Scrubber), new PropertyMetadata(0d, (sender, e) =>
+        {
+            var slider = (Scrubber)sender;
+            if (!slider.IsMouseCaptured) slider.Set((double)e.NewValue, false);
+        }));
+
+    public double Level
+    {
+        get => (double)GetValue(LevelProperty);
+        set => SetValue(LevelProperty, value);
+    }
+
     public void Set(double value, bool animate)
     {
         Value = value;

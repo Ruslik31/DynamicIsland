@@ -43,7 +43,8 @@ public partial class MainWindow
 
     Color AccentColor => Settings.Accent ?? _media.Accent;
 
-    bool IsEqVisible => MediaSpots.ContainsKey(_view) || BubbleMusicShown || (Settings.CompactMusicAnimation && _media.IsPlaying);
+    bool IsEqVisible => !IsConcealed && !Settings.GameMode &&
+        (MediaSpots.ContainsKey(_view) || BubbleMusicShown || (Settings.CompactMusicAnimation && _media.IsPlaying));
 
     bool BubbleMusicShown => (_bubbleMusic.Target > 0 && _bubbleSplit.Target > 0) || _normalTransition.Target > 0;
 
@@ -92,7 +93,7 @@ public partial class MainWindow
 
         // в звонке новый трек показывает сам пузырь музыки (его обложка меняется), а тост на три секунды втягивал бы пузырь в остров
         bool bubbleShowsIt = ShowsVoice && Settings.DiscordMusicBubble;
-        if (Settings.Music && !bubbleShowsIt && (turned || (newTrack && _media.IsPlaying))) ShowTransient(View.Toast, ToastSeconds);
+        if (Settings.Music && !Settings.GameMode && !bubbleShowsIt && (turned || (newTrack && _media.IsPlaying))) ShowTransient(View.Toast, ToastSeconds);
         TrackLyrics();
         UpdateView();
         UpdateLyric();
@@ -213,17 +214,17 @@ public partial class MainWindow
     void SyncBackdrop()
     {
         Backdrop backdrop = Settings.Backdrop;
-        PlayerCover.SetVisible(backdrop == Backdrop.Cover);
-        Glow.SetVisible(backdrop == Backdrop.Glow);
-        PlayerMatrix.SetVisible(backdrop.HasFlag(Backdrop.Matrix));
-        PlayerStars.SetVisible(backdrop.HasFlag(Backdrop.Stars));
+        PlayerCover.SetVisible(!Settings.GameMode && backdrop == Backdrop.Cover);
+        Glow.SetVisible(!Settings.GameMode && backdrop == Backdrop.Glow);
+        PlayerMatrix.SetVisible(!Settings.GameMode && backdrop.HasFlag(Backdrop.Matrix));
+        PlayerStars.SetVisible(!Settings.GameMode && backdrop.HasFlag(Backdrop.Stars));
         PlayerStars.AboveMatrix = backdrop.HasFlag(Backdrop.Matrix);
         SyncCompactAnimation();
     }
 
     void SyncCompactAnimation()
     {
-        bool show = Settings.CompactMusicAnimation && _media.IsPlaying;
+        bool show = !Settings.GameMode && Settings.CompactMusicAnimation && _media.IsPlaying;
         CompactGlow.SetVisible(show && _view != View.MediaBig);
         BubbleGlow.SetVisible(show && (_bubbleSplit.Value > BubbleVisibleSplit || BubbleMusicShown || _shelf.Items.Count > 0 || _countdown.IsActive || _obs.Recording));
         BottomMusicGlow.SetVisible(show && _normalTransition.Value > 0.05);
@@ -231,15 +232,19 @@ public partial class MainWindow
 
     void SyncEq()
     {
-        _spectrum.Active = IsEqVisible && _media.IsPlaying;
+        _spectrum.Active = IsEqVisible && _media.IsPlaying && !Settings.Economy;
+        Eq.SetVisible(!Settings.GameMode);
+        BubbleEq.SetVisible(!Settings.GameMode);
+        NormalEq.SetVisible(!Settings.GameMode);
         if (IsEqVisible) _eqLoop.Start();
+        else _eqLoop.Stop();
     }
 
     bool AdvanceEq(double dt)
     {
         double now = _clock.Elapsed.TotalSeconds;
         bool playing = _media.IsPlaying;
-        float[]? bands = _spectrum.Read(_bands) ? _bands : null;
+        float[]? bands = !Settings.Economy && _spectrum.Read(_bands) ? _bands : null;
         double level = 0;
         if (bands == null)
         {

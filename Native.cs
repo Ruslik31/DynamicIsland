@@ -5,7 +5,7 @@ using System.Windows.Interop;
 
 namespace DynamicIsland;
 
-static class Native
+static partial class Native
 {
     public enum MediaKey { VolumeDown = 9, VolumeUp = 10, NextTrack = 11, PreviousTrack = 12 }
 

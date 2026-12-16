@@ -31,6 +31,13 @@ public partial class MainWindow
                         _media.Seek(Math.Clamp(at / _media.Duration, 0, 1));
                 };
                 break;
+            case View.Mixer:
+                MixerPage.Back += () => ShowPanel(Panel.Menu);
+                break;
+            case View.Modes:
+                ModesPage.Back += () => ShowPanel(Panel.Settings);
+                ModesPage.Changed += ModesChanged;
+                break;
             case View.Settings:
                 SyncSettingsSwitches(false);
                 SyncUpdateBadge(CurrentUpdateSnapshot());

@@ -19,6 +19,8 @@ sealed class FrameLoop
     }
 
     public bool Running { get; private set; }
+    internal static double ModeMinimum => LimitForMode(Settings.Mode);
+    internal static double LimitForMode(IslandMode mode) => mode is IslandMode.Game or IslandMode.Economy ? 0.031 : 0;
 
     public void Start()
     {
@@ -44,7 +46,7 @@ sealed class FrameLoop
         if (_renderedAt == stamp) return;
         double elapsed = _renderedAt is { } previous && stamp > previous
             ? (stamp - previous).TotalSeconds : Stopwatch.GetElapsedTime(_last, now).TotalSeconds;
-        if (elapsed <= 0 || elapsed < _shortestStep) return;
+        if (elapsed <= 0 || elapsed < Math.Max(_shortestStep, ModeMinimum)) return;
 
         _renderedAt = stamp;
         _last = now;
