@@ -40,6 +40,10 @@ static class Program
             Console.WriteLine($"Windows exposed {channels} audio channels; volume callback registered: {audio.Listening}");
             return channels != 0 && !audio.Listening ? 1 : 0;
         }
+        Check(Settings.SelectBassMode(true, false, changingEars: true, value: true) == (false, true) &&
+            Settings.SelectBassMode(false, true, changingEars: false, value: true) == (true, false) &&
+            Settings.SelectBassMode(false, true, changingEars: true, value: false) == (false, false),
+            "cat and ears modes are mutually exclusive and can both be off");
         var clock = new ManualTime();
         var timer = new Countdown(clock);
         timer.Start(TimeSpan.FromSeconds(60));

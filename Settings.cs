@@ -61,6 +61,11 @@ enum DiscordMusicState
     Normal = 2,
 }
 
+enum BassDisplayMode
+{
+    Off, Cat, Ears
+}
+
 enum CompactProgress
 {
     Off,
@@ -90,7 +95,8 @@ static class Settings
     static readonly HashSet<string> ManualAfkChannels = new(
         Read(nameof(ManualAfkChannels), Array.Empty<string>()), StringComparer.Ordinal);
     static bool _discordVoice = ReadSwitch(nameof(DiscordVoice)), _discordSpeaking = ReadSwitch(nameof(DiscordSpeaking));
-    static bool _discordBass = ReadSwitch(nameof(DiscordBass), false);
+    static bool _discordBassEarsOnly = ReadSwitch(nameof(DiscordBassEarsOnly), false);
+    static bool _discordBass = ReadSwitch(nameof(DiscordBass), false) && !_discordBassEarsOnly;
     static bool _discordMoves = ReadSwitch(nameof(DiscordMoves), true), _discordInGames = ReadSwitch(nameof(DiscordInGames));
     static bool _discordDm = ReadSwitch(nameof(DiscordDm)), _discordMention = ReadSwitch(nameof(DiscordMention));
     static bool _discordEveryone = ReadSwitch(nameof(DiscordEveryone), false), _discordPreview = ReadSwitch(nameof(DiscordPreview));
@@ -138,26 +144,60 @@ static class Settings
     static bool _lineBar = ReadSwitch(nameof(LineBar));
     static bool _seekGlow = ReadSwitch(nameof(SeekGlow));
     static bool _glass = ReadSwitch(nameof(Glass), true);
-    static bool _bass = ReadSwitch(nameof(Bass), false);
     static bool _musicBassEarsOnly = ReadSwitch(nameof(MusicBassEarsOnly), false);
-    static bool _discordBassEarsOnly = ReadSwitch(nameof(DiscordBassEarsOnly), false);
+    static bool _bass = ReadSwitch(nameof(Bass), false) && !_musicBassEarsOnly;
+
+    internal static (bool Cat, bool Ears) SelectBassMode(bool cat, bool ears, bool changingEars, bool value)
+        => changingEars ? (value ? false : cat, value) : (value, value ? false : ears);
+
+    static void SetBassMode(ref bool cat, ref bool ears, string catKey, string earsKey, bool changingEars, bool value)
+    {
+        var next = SelectBassMode(cat, ears, changingEars, value);
+        // Persist the disable first so even an interrupted switch cannot leave both selected.
+        if (cat && !next.Cat) Write(catKey, cat = false);
+        if (ears && !next.Ears) Write(earsKey, ears = false);
+        if (!cat && next.Cat) Write(catKey, cat = true);
+        if (!ears && next.Ears) Write(earsKey, ears = true);
+    }
+
+    internal static BassDisplayMode MusicBassMode
+    {
+        get => MusicBassEarsOnly ? BassDisplayMode.Ears : Bass ? BassDisplayMode.Cat : BassDisplayMode.Off;
+        set
+        {
+            if (value == BassDisplayMode.Cat) Bass = true;
+            else if (value == BassDisplayMode.Ears) MusicBassEarsOnly = true;
+            else { Bass = false; MusicBassEarsOnly = false; }
+        }
+    }
+
+    internal static BassDisplayMode DiscordBassMode
+    {
+        get => DiscordBassEarsOnly ? BassDisplayMode.Ears : DiscordBass ? BassDisplayMode.Cat : BassDisplayMode.Off;
+        set
+        {
+            if (value == BassDisplayMode.Cat) DiscordBass = true;
+            else if (value == BassDisplayMode.Ears) DiscordBassEarsOnly = true;
+            else { DiscordBass = false; DiscordBassEarsOnly = false; }
+        }
+    }
 
     public static bool MusicBassEarsOnly
     {
         get => _musicBassEarsOnly;
-        set => Write(nameof(MusicBassEarsOnly), _musicBassEarsOnly = value);
+        set => SetBassMode(ref _bass, ref _musicBassEarsOnly, nameof(Bass), nameof(MusicBassEarsOnly), true, value);
     }
 
     public static bool DiscordBassEarsOnly
     {
         get => _discordBassEarsOnly;
-        set => Write(nameof(DiscordBassEarsOnly), _discordBassEarsOnly = value);
+        set => SetBassMode(ref _discordBass, ref _discordBassEarsOnly, nameof(DiscordBass), nameof(DiscordBassEarsOnly), true, value);
     }
 
     public static bool Bass
     {
         get => _bass;
-        set => Write(nameof(Bass), _bass = value);
+        set => SetBassMode(ref _bass, ref _musicBassEarsOnly, nameof(Bass), nameof(MusicBassEarsOnly), false, value);
     }
     static Backdrop _backdrop = (Backdrop)Math.Clamp(Read(nameof(Backdrop), 0), 0, (int)Backdrop.Cover);
     static LyricChange _lyricChange = (LyricChange)Math.Clamp(Read(nameof(LyricChange), (int)LyricChange.Wave), 0, (int)LyricChange.Drum);
@@ -298,7 +338,7 @@ static class Settings
     public static bool DiscordBass
     {
         get => _discordBass;
-        set => Write(nameof(DiscordBass), _discordBass = value);
+        set => SetBassMode(ref _discordBass, ref _discordBassEarsOnly, nameof(DiscordBass), nameof(DiscordBassEarsOnly), false, value);
     }
 
     public static bool DiscordLink

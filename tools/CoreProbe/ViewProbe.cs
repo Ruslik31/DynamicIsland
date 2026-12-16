@@ -314,6 +314,11 @@ static class ViewProbe
                 }
                 if (Environment.GetCommandLineArgs().Contains("--bass-preview"))
                 {
+                    const BindingFlags settingsPrivate = BindingFlags.Static | BindingFlags.NonPublic;
+                    var voiceEars = typeof(Settings).GetField("_discordBassEarsOnly", settingsPrivate)!;
+                    var musicEars = typeof(Settings).GetField("_musicBassEarsOnly", settingsPrivate)!;
+                    voiceEars.SetValue(null, false);
+                    musicEars.SetValue(null, false);
                     var showBass = type.GetMethod("ShowIdleBass", Hidden)!;
                     showBass.Invoke(window, [false]); // Isolate from the account's live persisted switch without changing it.
                     if (type.GetField("_idleBass", Hidden)!.GetValue(window) != null)
@@ -482,6 +487,9 @@ static class ViewProbe
                     if (settingsSlot.Children.OfType<System.Windows.Controls.Viewbox>().SingleOrDefault()?.Child is not BassMascot { IsVisible: true } ||
                         musicBass.IsVisible)
                         throw new Exception("Enabled Bass did not show a preview by its setting");
+                    var musicSegments = (Segments)lookPage.FindName("MusicBassSegments");
+                    if (musicSegments.Parent != settingsSlot.Parent || musicSegments.Labels != "Выкл|Кот|Ушки")
+                        throw new Exception("Music Bass preview and three-way mode are not on the same row");
                     if (!DrawsMascot((BassMascot)settingsSlot.Children.OfType<System.Windows.Controls.Viewbox>().Single().Child))
                         throw new Exception("The Bass settings preview is blank");
                     morph.Invoke(window, [voice]);
@@ -550,9 +558,9 @@ static class ViewProbe
                     var bigInk = callBass.TransformToAncestor(window.Island).TransformBounds(MascotInk(callBass));
                     var bigCallPill = (Rect)type.GetField("_pillRect", Hidden)!.GetValue(window)!;
                     var callPose = (BassMascot.Pose)poseField.GetValue(callBass)!;
-                    if (callPose.Pill.Width < bigCallPill.Width - 2 || bigInk.Width < bigCallPill.Width * .55)
-                        throw new Exception("Discord Bass is still using a separate small ear silhouette");
-                    if (bigInk.Width < 65 || window.VoiceChannelName.MaxWidth > 200 ||
+                    if (callPose.Pill.Width > 100 || bigInk.Width > bigCallPill.Width * .35)
+                        throw new Exception("Ordinary Discord Bass ears should stay next to the face");
+                    if (callBass.FaceScale < 1.3 || bigInk.Width < 58 || window.VoiceChannelName.MaxWidth > 200 ||
                         window.BassLayer.Children.OfType<BassMascot>().Single().IsHitTestVisible)
                         throw new Exception("Expanded call does not leave a separate Bass slot");
                     avatarSetter.Invoke(window, [darkAvatar]);
@@ -561,8 +569,17 @@ static class ViewProbe
                     if (!RendersTintedEarsAboveRim(window, fallbackInk,
                         (Rect)type.GetField("_pillRect", Hidden)!.GetValue(window)!, RimTint.Blue))
                         throw new Exception("Dark avatar did not render the blue fallback");
+                    morph.Invoke(window, [Enum.Parse(voice.GetType(), "DiscordVoice")]);
+                    await Task.Delay(420);
+                    var discordPreview = window.DiscordBassPreviewSlot.Children.OfType<System.Windows.Controls.Viewbox>()
+                        .SingleOrDefault()?.Child as BassMascot;
+                    if (discordPreview == null || !discordPreview.IsVisible || !DrawsMascot(discordPreview) ||
+                        !ReferenceEquals(discordPreview.Tint, callBass.Tint) ||
+                        window.DiscordBassPreviewSlot.Parent != window.DiscordBassSegments.Parent ||
+                        window.DiscordBassSegments.Labels != "Выкл|Кот|Ушки")
+                        throw new Exception("Discord settings are missing the in-row tinted Bass preview or the mode selector");
+                    Console.WriteLine("PASS both settings combine a three-way mode and tinted preview on one row");
                     // Exercise both companion formats from a real WPF call layout with local demo input.
-                    const BindingFlags settingsPrivate = BindingFlags.Static | BindingFlags.NonPublic;
                     foreach (var flag in new[] { "_discordEnabled", "_discordVoice", "_discordMusicBubble", "_music" })
                         typeof(Settings).GetField(flag, settingsPrivate)!.SetValue(null, true);
                     var preferredMusic = typeof(Settings).GetField("_discordMusicState", settingsPrivate)!;
@@ -592,12 +609,26 @@ static class ViewProbe
                         if (state == DiscordMusicState.Normal && (window.NormalLyricBox.Margin.Right != 81 ||
                             window.NormalMusicInfo.Margin.Right != 81 || window.NormalEq.IsVisible))
                             throw new Exception("Separate music lyrics or title still uses the Bass slot");
+                        var pointer = type.GetMethod("TrackCompanionBassPointer", Hidden)!;
+                        bool below = state == DiscordMusicState.Normal;
+                        double mouseX = (below ? window.BottomMusic.Width : window.BubbleMusic.Width) * .8;
+                        pointer.Invoke(window, [below, mouseX]);
+                        var companionGaze = (Spring)type.GetField("_companionBassGaze", Hidden)!.GetValue(window)!;
+                        companionGaze.Snap(companionGaze.Target);
+                        await Task.Delay(100);
+                        applyShape.Invoke(window, null);
+                        var hoveredBass = (BassMascot.Pose)poseField.GetValue(companion)!;
+                        if (hoveredBass.Gaze < .45 || hoveredBass.Sleep > .01 ||
+                            (SystemParameters.ClientAreaAnimation && !Settings.Economy && hoveredBass.Smile <= .1))
+                            throw new Exception($"Bass did not wake, follow the cursor and greet in the {state} companion");
+                        pointer.Invoke(window, [below, null]);
+                        applyShape.Invoke(window, null);
+                        if (((BassMascot.Pose)poseField.GetValue(companion)!).Gaze != 0)
+                            throw new Exception("Companion gaze did not clear on pointer leave");
                     }
                     // Ears-only modes must preserve the layout of the other island.
-                    var voiceEars = typeof(Settings).GetField("_discordBassEarsOnly", settingsPrivate)!;
-                    var musicEars = typeof(Settings).GetField("_musicBassEarsOnly", settingsPrivate)!;
                     voiceEars.SetValue(null, true);
-                    discordBass.Invoke(window, [true]);
+                    discordBass.Invoke(window, [false]);
                     preferredMusic.SetValue(null, (int)DiscordMusicState.Normal);
                     shapeTargets.Invoke(window, null);
                     await Task.Delay(650);
@@ -613,7 +644,9 @@ static class ViewProbe
                     voiceEars.SetValue(null, false);
                     musicEars.SetValue(null, true);
                     discordBass.Invoke(window, [true]);
-                    showBass.Invoke(window, [true]);
+                    showBass.Invoke(window, [false]);
+                    if (type.GetField("_idleBass", Hidden)!.GetValue(window) != null)
+                        throw new Exception("Music ears-only should not create a quiet-mode cat");
                     await Task.Delay(550);
                     musicPose = (BassMascot.Pose)poseField.GetValue(bottomMusicBass)!;
                     if (!bottomMusicBass.IsVisible || !musicPose.EarsOnly || musicPose.Pill.Width < 200 ||

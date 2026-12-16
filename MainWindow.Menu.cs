@@ -446,8 +446,7 @@ public partial class MainWindow
         SeekGlowSwitch.Set(Settings.SeekGlow, LookView.IsVisible);
         CompactProgressSegments.Set((int)Settings.CompactProgress, LookView.IsVisible);
         GlassSwitch.Set(Settings.Glass, LookView.IsVisible);
-        PageElement<Toggle>(LookView, "BassSwitch").Set(Settings.Bass, LookView.IsVisible);
-        PageElement<Toggle>(LookView, "MusicBassEarsOnlySwitch").Set(Settings.MusicBassEarsOnly, LookView.IsVisible);
+        PageElement<Segments>(LookView, "MusicBassSegments").Set((int)Settings.MusicBassMode, LookView.IsVisible);
         SyncBassPreview();
         CompactMusicAnimationSwitch.Set(Settings.CompactMusicAnimation, LookView.IsVisible);
         CollapseDelaySegments.Set(Settings.CollapseDelayChoice, LookView.IsVisible);

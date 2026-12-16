@@ -252,12 +252,14 @@ public partial class MainWindow
     void Bubble_MouseEnter(object sender, MouseEventArgs e)
     {
         _bubbleHovered = true;
+        TrackCompanionBassPointer(false, e.GetPosition(Bubble).X);
         UpdateTargets();
     }
 
     void Bubble_MouseLeave(object sender, MouseEventArgs e)
     {
         _bubbleHovered = false;
+        TrackCompanionBassPointer(false, null);
         if (!_bubbleDragging) _bubblePressed = false;
         UpdateTargets();
     }
@@ -278,6 +280,7 @@ public partial class MainWindow
     /// <summary>Пузырь музыки можно взять и перенести на остров: он сожмётся в кружок, развернётся в нормальный или компактный.</summary>
     void Bubble_MouseMove(object sender, MouseEventArgs e)
     {
+        TrackCompanionBassPointer(false, e.GetPosition(Bubble).X);
         if (!_bubblePressed || _bubbleDownPanel != Panel.Player || !Bubble.IsMouseCaptured) return;
 
         double size = Math.Max(_userScale.Value, MinScale);
@@ -400,12 +403,14 @@ public partial class MainWindow
     void BottomMusic_MouseEnter(object sender, MouseEventArgs e)
     {
         _bottomMusicHovered = true;
+        TrackCompanionBassPointer(true, e.GetPosition(BottomMusic).X);
         UpdateTargets();
     }
 
     void BottomMusic_MouseLeave(object sender, MouseEventArgs e)
     {
         _bottomMusicHovered = false;
+        TrackCompanionBassPointer(true, null);
         if (!_bottomMusicDragging) _bottomMusicPressed = false;
         UpdateTargets();
     }
@@ -424,6 +429,7 @@ public partial class MainWindow
 
     void BottomMusic_MouseMove(object sender, MouseEventArgs e)
     {
+        TrackCompanionBassPointer(true, e.GetPosition(BottomMusic).X);
         if (!_bottomMusicPressed || !BottomMusic.IsMouseCaptured) return;
 
         double size = Math.Max(_userScale.Value, MinScale);

@@ -870,25 +870,17 @@
                                                 <local:Toggle x:Name="GlassSwitch" Style="{StaticResource RowSwitch}"/>
                                             </Grid>
                                         </Button>
-                                        <Button Style="{StaticResource RowButton}" Click="Bass_Click"
-                                                AutomationProperties.HelpText="В покое наведите на кота, чтобы увидеть время. Под музыку глаза Баса двигаются в такт.">
+                                        <Button Style="{StaticResource RowButton}" Click="MusicBassMode_Click"
+                                                AutomationProperties.HelpText="Кот Бас или только ушки на краях музыкального острова.">
                                             <Grid>
                                                 <local:Icon Style="{StaticResource RowIcon}" Kind="Cat"/>
                                                 <TextBlock Style="{StaticResource RowLabel}" Text="Кот Бас"/>
-                                                <Grid x:Name="BassPreviewSlot" Width="37" Height="22" HorizontalAlignment="Right"
-                                                      VerticalAlignment="Center" Margin="0,0,49,0" IsHitTestVisible="False"/>
-                                                <local:Toggle x:Name="BassSwitch" Style="{StaticResource RowSwitch}"/>
+                                                <Grid x:Name="BassPreviewSlot" Width="37" Height="22" HorizontalAlignment="Left"
+                                                      VerticalAlignment="Center" Margin="99,0,0,0" IsHitTestVisible="False"/>
+                                                <local:Segments x:Name="MusicBassSegments" Style="{StaticResource RowSegments}" Labels="Выкл|Кот|Ушки"/>
                                             </Grid>
                                         </Button>
                                         <Border Style="{StaticResource RowDivider}"/>
-                                        <Button Style="{StaticResource RowButton}" Click="MusicBassEarsOnly_Click"
-                                                AutomationProperties.HelpText="В музыке оставляет только ушки на краях острова, если кот Бас включён.">
-                                            <Grid>
-                                                <local:Icon Style="{StaticResource RowIcon}" Kind="Cat"/>
-                                                <TextBlock Style="{StaticResource RowLabel}" Text="Только ушки в музыке"/>
-                                                <local:Toggle x:Name="MusicBassEarsOnlySwitch" Style="{StaticResource RowSwitch}"/>
-                                            </Grid>
-                                        </Button>
                                         <Button Style="{StaticResource RowButton}" Click="Dots_Click">
                                             <Grid>
                                                 <local:Icon Style="{StaticResource RowIcon}" Kind="Bars"/>
@@ -1709,7 +1701,7 @@
                     </local:RowList>
                 </Grid>
 
-                <Grid x:Name="DiscordVoicePage" Width="340" Height="416" HorizontalAlignment="Center" VerticalAlignment="Top">
+                <Grid x:Name="DiscordVoicePage" Width="340" Height="376" HorizontalAlignment="Center" VerticalAlignment="Top">
                     <local:RowList Margin="10,8,10,0">
                         <Button Style="{StaticResource BackButton}" Content="ЗВОНОК" Click="DiscordVoiceBack_Click"/>
                         <Button Style="{StaticResource RowButton}" Click="DiscordVoice_Click">
@@ -1720,20 +1712,14 @@
                                 <local:Toggle x:Name="DiscordVoiceSwitch" Style="{StaticResource RowSwitch}"/>
                             </Grid>
                         </Button>
-                        <Button Style="{StaticResource RowButton}" Click="DiscordBass_Click"
-                                AutomationProperties.HelpText="Показывать Bass рядом с аватарками в звонке.">
-                            <Grid>
-                                <local:Icon Style="{StaticResource RowIcon}" Kind="Sparkle"/>
-                                <TextBlock Style="{StaticResource RowLabel}" Text="Bass в звонке"/>
-                                <local:Toggle x:Name="DiscordBassSwitch" Style="{StaticResource RowSwitch}"/>
-                            </Grid>
-                        </Button>
-                        <Button Style="{StaticResource RowButton}" Click="DiscordBassEarsOnly_Click"
-                                AutomationProperties.HelpText="Оставляет только ушки на краях острова звонка, если Бас в звонке включён.">
+                        <Button Style="{StaticResource RowButton}" Click="DiscordBassMode_Click"
+                                AutomationProperties.HelpText="Кот Бас или только ушки на краях острова звонка.">
                             <Grid>
                                 <local:Icon Style="{StaticResource RowIcon}" Kind="Cat"/>
-                                <TextBlock Style="{StaticResource RowLabel}" Text="Только ушки в звонке"/>
-                                <local:Toggle x:Name="DiscordBassEarsOnlySwitch" Style="{StaticResource RowSwitch}"/>
+                                <TextBlock Style="{StaticResource RowLabel}" Text="Бас в звонке"/>
+                                <Grid x:Name="DiscordBassPreviewSlot" Width="37" Height="22" HorizontalAlignment="Left"
+                                      VerticalAlignment="Center" Margin="114,0,0,0" IsHitTestVisible="False"/>
+                                <local:Segments x:Name="DiscordBassSegments" Style="{StaticResource RowSegments}" Labels="Выкл|Кот|Ушки"/>
                             </Grid>
                         </Button>
                         <Button Style="{StaticResource RowButton}" Click="DiscordSpeaking_Click">

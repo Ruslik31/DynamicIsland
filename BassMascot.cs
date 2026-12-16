@@ -13,7 +13,7 @@ public sealed class BassMascot : FrameworkElement
     internal const double FaceInset = 36;
     internal const double RimHeadroom = 9;
     internal readonly record struct Pose(Rect Pill, double Gap, double Music, double Clock, double Gaze,
-        double Sleep, double Blink, double Smile, PullLayout Pull = default, BassGesture.Frame Gesture = default, double FaceX = 0, bool EarsOnly = false);
+        double Sleep, double Blink, double Smile, PullLayout Pull = default, BassGesture.Frame Gesture = default, double FaceX = 0, bool EarsOnly = false, bool PocketEars = false);
 
     internal readonly record struct PullLayout(double Stack, double Lift, double Zoom)
     {
@@ -263,8 +263,8 @@ public sealed class BassMascot : FrameworkElement
             BassGesture.Frame g = _pose.Gesture;
             double flick = Math.Max(0, side * g.Ear);
             double band = Band(side < 0 ? 0 : 4);
-            double fold = (PeeksAboveRim && !ControlledPose ? .12 : .42) * _pose.Sleep + .09 * _pose.Smile + .56 * g.Yawn +
-                (PeeksAboveRim && !ControlledPose ? .12 : .32) * playing * (1 - band) + .38 * flick;
+            double fold = (_pose.PocketEars || PeeksAboveRim && !ControlledPose ? .12 : .42) * _pose.Sleep + .09 * _pose.Smile + .56 * g.Yawn +
+                (_pose.PocketEars || PeeksAboveRim && !ControlledPose ? .12 : .32) * playing * (1 - band) + .38 * flick;
             if (side > 0) fold += .17 * _pose.Blink;
             fold = Math.Min(.86, fold);
             double h = room * (1 - fold);
@@ -272,7 +272,7 @@ public sealed class BassMascot : FrameworkElement
             MatrixTransform ear = side < 0 ? _leftEar : _rightEar;
             ear.Matrix = new Matrix(side * (10 + .5 * h) / 14, 0, 0, h / 8, side * tip, 0);
             dc.PushTransform(ear);
-            dc.DrawGeometry(Brushes.Black, PeeksAboveRim && !ControlledPose ? EarEdge : IdleEarEdge, Shell);
+            dc.DrawGeometry(Brushes.Black, _pose.PocketEars || PeeksAboveRim && !ControlledPose ? EarEdge : IdleEarEdge, Shell);
             dc.PushOpacity(.78);
             dc.DrawGeometry(Tint ?? (_pose.Music > .5 ? Bars : EarBlue), null, Inner);
             if (g.Tint > 0)

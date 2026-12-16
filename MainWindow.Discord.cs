@@ -563,8 +563,8 @@ public partial class MainWindow
         DiscordUsePluginSwitch.Set(Settings.DiscordUsePlugin, animate);
         DiscordLinkSwitch.Set(Settings.DiscordLink, animate);
         DiscordVoiceSwitch.Set(Settings.DiscordVoice, animate);
-        DiscordBassSwitch.Set(Settings.DiscordBass, animate);
-        DiscordBassEarsOnlySwitch.Set(Settings.DiscordBassEarsOnly, animate);
+        DiscordBassSegments.Set((int)Settings.DiscordBassMode, animate);
+        SyncDiscordBassPreview();
         DiscordSpeakingSwitch.Set(Settings.DiscordSpeaking, animate);
         DiscordMovesSwitch.Set(Settings.DiscordMoves, animate);
         DiscordInGamesSwitch.Set(Settings.DiscordInGames, animate);

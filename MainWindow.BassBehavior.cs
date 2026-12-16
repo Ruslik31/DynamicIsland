@@ -21,7 +21,7 @@ public partial class MainWindow
 
     void AimBass()
     {
-        bool show = BassEnabled && !IsConcealed && (_view == View.Idle || ShowingMusicBass || HasCompanionBass);
+        bool show = !IsConcealed && ((BassEnabled && _view == View.Idle) || ShowingMusicBass || HasCompanionBass);
         bool music = _view == View.Media || HasCompanionBass;
         if (show && !music && _grab == Grab.Pull) _pullingBass = true;
         double now = _clock.Elapsed.TotalSeconds;
@@ -34,12 +34,12 @@ public partial class MainWindow
         UpdateBassMode(now, show);
         if (!show || !_hovered) _bassGaze.Target = 0;
         _bassShown.Target = show ? 1 : 0;
-        _bassClock.Target = show && _hovered && !music ? 1 : 0;
+        _bassClock.Target = show && _hovered && !music && BassEnabled ? 1 : 0;
     }
 
     void UpdateBassMode(double now, bool show)
     {
-        BassMode mode = !show ? BassMode.Hidden : _hovered || _grab == Grab.Pull ? BassMode.Alert
+        BassMode mode = !show ? BassMode.Hidden : HoveringAnimatedBass || _grab == Grab.Pull ? BassMode.Alert
             : _view == View.Idle ? BassMode.Idle : _media.IsPlaying ? BassMode.Playing : BassMode.Paused;
         if (mode == _bassMode) return;
         bool stillAsleep = mode == BassMode.Idle && _bassMode == BassMode.Paused && _bassSleep.Target == 1;
@@ -61,7 +61,7 @@ public partial class MainWindow
 
     void QueueBassShake()
     {
-        if (!BassEnabled || Settings.Economy) return;
+        if (_musicBass == null || Settings.GameMode || Settings.Economy) return;
         // A track toast hides the face. Let the compact island finish returning first.
         _trackUntil = _clock.Elapsed.TotalSeconds + ToastSeconds + 1.5;
         StartShapeLoop();
@@ -124,6 +124,7 @@ public partial class MainWindow
             if (!BassMotionAllowed) return false;
             double now = _clock.Elapsed.TotalSeconds;
             return _discordBassMotion.Animating(now) ||
+                (_companionBassHover != 0 && now < _companionBassGreetAt + GreetingSeconds) ||
                 (_bassShown.Target > 0 && (now < _gesture.Start + _gesture.Duration || now < _greetAt + GreetingSeconds ||
                     (now >= _blinkAt && now < _blinkAt + BlinkSeconds)));
         }
