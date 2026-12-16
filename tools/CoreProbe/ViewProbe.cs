@@ -17,6 +17,9 @@ static class ViewProbe
     internal static void CheckEarRegion(MainWindow window, BassMascot mascot, BassMascot.Pose pose, double? center = null)
     {
         var hwnd = new WindowInteropHelper(window).Handle;
+        var overlay = mascot.ExternalEars
+            ? (DiscordEarOverlay)typeof(MainWindow).GetField("_discordEarOverlay", Hidden)!.GetValue(window)!
+            : null;
         _ = MascotInk(mascot);
         if (center is double x)
         {
@@ -31,7 +34,13 @@ static class ViewProbe
             var matrix = (MatrixTransform)typeof(BassMascot).GetField(field, Hidden)!.GetValue(mascot)!;
             var ear = matrix.Transform(new Point(-3, -4));
             Point spot = mascot.PointToScreen(ear + new Vector(pose.Pill.Left + pose.Pill.Width / 2, pose.Pill.Top));
-            if (Native.OutsideShape(hwnd, (int)spot.X, (int)spot.Y))
+            if (overlay != null)
+            {
+                if (overlay.Handle == IntPtr.Zero || !Native.IsClickThrough(overlay.Handle) ||
+                    !Native.WindowBounds(overlay.Handle).Contains(spot) || overlay.DrawingBounds.IsEmpty)
+                    throw new Exception($"The click-through ear band lost {field} at {spot}");
+            }
+            else if (Native.OutsideShape(hwnd, (int)spot.X, (int)spot.Y))
                 throw new Exception($"Native region clipped {field} at {spot} in {pose.Pill}");
         }
     }
@@ -52,13 +61,16 @@ static class ViewProbe
 
     enum RimTint { Warm, Green, Blue }
 
-    static bool RendersTintedEarsAboveRim(MainWindow window, Rect silhouette, Rect pill, RimTint expected)
+    static bool RendersTintedEarsAboveRim(MainWindow window, Rect silhouette, Rect pill, RimTint expected, BassMascot? cat = null)
     {
         var toWindow = window.Island.TransformToAncestor(window);
         Rect ears = toWindow.TransformBounds(new Rect(silhouette.Left, silhouette.Top, silhouette.Width, pill.Top - silhouette.Top));
         int width = (int)Math.Ceiling(window.ActualWidth), height = (int)Math.Ceiling(window.ActualHeight);
         var image = new System.Windows.Media.Imaging.RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
-        image.Render(window);
+        var overlay = cat is { ExternalEars: true }
+            ? (DiscordEarOverlay)typeof(MainWindow).GetField("_discordEarOverlay", Hidden)!.GetValue(window)!
+            : null;
+        image.Render(overlay?.Visual ?? window);
         int x = (int)Math.Floor(ears.Left), y = (int)Math.Floor(ears.Top);
         int w = (int)Math.Ceiling(ears.Right) - x, h = (int)Math.Floor(ears.Bottom) - y;
         var pixels = new byte[w * h * 4];
@@ -585,7 +597,7 @@ static class ViewProbe
                             throw new Exception($"Missing unclipped Bass layer for {mode}");
                         var callInk = liveBass.TransformToAncestor(window.Island).TransformBounds(MascotInk(liveBass));
                         var callRim = (Rect)type.GetField("_pillRect", Hidden)!.GetValue(window)!;
-                        if (callInk.Top >= callRim.Top - 3 || !RendersTintedEarsAboveRim(window, callInk, callRim, RimTint.Green))
+                        if (callInk.Top >= callRim.Top - 3 || !RendersTintedEarsAboveRim(window, callInk, callRim, RimTint.Green, liveBass))
                             throw new Exception($"Avatar-tinted ears do not peek above the rim in {mode}");
                     }
                     var bigInk = callBass.TransformToAncestor(window.Island).TransformBounds(MascotInk(callBass));
@@ -600,7 +612,7 @@ static class ViewProbe
                     var expandedBass = window.BassLayer.Children.OfType<BassMascot>().Single();
                     var fallbackInk = expandedBass.TransformToAncestor(window.Island).TransformBounds(MascotInk(expandedBass));
                     if (!RendersTintedEarsAboveRim(window, fallbackInk,
-                        (Rect)type.GetField("_pillRect", Hidden)!.GetValue(window)!, RimTint.Blue))
+                        (Rect)type.GetField("_pillRect", Hidden)!.GetValue(window)!, RimTint.Blue, expandedBass))
                         throw new Exception("Dark avatar did not render the blue fallback");
                     morph.Invoke(window, [Enum.Parse(voice.GetType(), "DiscordVoice")]);
                     await Task.Delay(420);

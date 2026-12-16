@@ -156,6 +156,24 @@ static partial class Native
     public static void MoveAndSize(IntPtr hwnd, int x, int y, int width, int height) =>
         SetWindowPos(hwnd, IntPtr.Zero, x, y, width, height, SWP_NOZORDER | SWP_NOACTIVATE);
 
+    internal static Rect WindowBounds(IntPtr hwnd)
+    {
+        if (!GetWindowRect(hwnd, out RECT rect)) return Rect.Empty;
+        return new Rect(rect.Left, rect.Top, rect.Right - rect.Left, rect.Bottom - rect.Top);
+    }
+
+    internal static bool IsClickThrough(IntPtr hwnd) =>
+        (GetWindowLongPtr(hwnd, GWL_EXSTYLE).ToInt64() & WS_EX_TRANSPARENT) != 0;
+
+    internal static HwndSource CreateEarWindow(IntPtr owner) =>
+        new(new HwndSourceParameters("DiscordIsland.Ears", 1, 1)
+        {
+            ParentWindow = owner,
+            WindowStyle = unchecked((int)WS_POPUP),
+            ExtendedWindowStyle = (int)(WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST),
+            UsesPerPixelOpacity = true,
+        });
+
     public static HwndSource CreateLyricWindow() =>
         new(new HwndSourceParameters("DiscordIsland.Lyrics", 1, 1)
         {

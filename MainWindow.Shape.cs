@@ -381,6 +381,7 @@ public partial class MainWindow
         PlaceCoverAndBars(pill);
         PlaceBubble(pill, r, scale);
         PlaceRimBass(pill);
+        SyncDiscordEarOverlay();
         PlaceGestureHints(pill);
         PlaceEdge();
 
@@ -522,7 +523,8 @@ public partial class MainWindow
         _idleBass?.AppendEarRegions(this, dpi, _earPieces);
         _musicBass?.AppendEarRegions(this, dpi, _earPieces);
         _voiceEarPieces.Clear();
-        _discordBass?.AppendEarRegions(this, dpi, _voiceEarPieces);
+        if (_discordBass is { ExternalEars: false } voiceBass)
+            voiceBass.AppendEarRegions(this, dpi, _voiceEarPieces);
         _earPieces.AddRange(_voiceEarPieces);
         if (_morphing && _voiceEarPieces.Count != 0 && _view is View.Voice or View.VoiceBig)
         {

@@ -207,16 +207,40 @@ public sealed class BassMascot : FrameworkElement
         InvalidateVisual();
     }
 
-    protected override void OnRender(DrawingContext dc) => DrawMascot(dc);
+    bool _externalEars;
+    internal bool ExternalEars
+    {
+        get => _externalEars;
+        set
+        {
+            if (_externalEars == value) return;
+            _externalEars = value;
+            InvalidateVisual();
+        }
+    }
+
+    internal Pose CurrentPose => _pose;
+    internal bool CanDrawEars => IsVisible && Opacity > .02 && _pose.Pill.Width >= 64 && EarRoom > 1;
+
+    internal void DrawDetachedEars(DrawingContext dc)
+    {
+        if (!CanDrawEars) return;
+        var pill = _pose.Pill;
+        dc.PushTransform(new TranslateTransform(pill.Left + pill.Width / 2, pill.Top));
+        DrawEars(dc, pill.Width / 2, _pose.Music * (1 - _pose.Sleep), snapshot: true);
+        dc.Pop();
+    }
+
+    protected override void OnRender(DrawingContext dc) => DrawMascot(dc, !_externalEars);
 
     internal Rect DrawingBounds()
     {
         var drawing = new DrawingGroup();
-        using (var context = drawing.Open()) DrawMascot(context);
+        using (var context = drawing.Open()) DrawMascot(context, true);
         return drawing.Bounds;
     }
 
-    void DrawMascot(DrawingContext dc)
+    void DrawMascot(DrawingContext dc, bool drawEars)
     {
         Rect pill = _pose.Pill;
         if (pill.Width < 64) return;
@@ -227,7 +251,7 @@ public sealed class BassMascot : FrameworkElement
         _origin.X = pill.Left + half;
         _origin.Y = pill.Top;
         dc.PushTransform(_origin);
-        DrawEars(dc, half, playing);
+        if (drawEars) DrawEars(dc, half, playing);
 
         if (!Activity && !_pose.EarsOnly)
         {
@@ -304,15 +328,16 @@ public sealed class BassMascot : FrameworkElement
         }
     }
 
-    void DrawEars(DrawingContext dc, double half, double playing)
+    void DrawEars(DrawingContext dc, double half, double playing, bool snapshot = false)
     {
         double room = EarRoom;
         if (room <= 1) return;
         for (int side = -1; side <= 1; side += 2)
         {
             BassGesture.Frame g = _pose.Gesture;
-            MatrixTransform ear = side < 0 ? _leftEar : _rightEar;
+            MatrixTransform ear = snapshot ? new MatrixTransform() : side < 0 ? _leftEar : _rightEar;
             ear.Matrix = EarMatrix(side, half, room, playing);
+            if (snapshot) ear.Freeze();
             dc.PushTransform(ear);
             dc.DrawGeometry(Brushes.Black, _pose.PocketEars || PeeksAboveRim && !ControlledPose ? EarEdge : IdleEarEdge, Shell);
             dc.PushOpacity(.78);

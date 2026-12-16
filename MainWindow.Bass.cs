@@ -12,6 +12,7 @@ public partial class MainWindow
     static MainWindow() => BassMascot.AllowMotion = () => !Settings.GameMode && !Settings.Economy;
 
     BassMascot? _idleBass, _musicBass, _discordBass, _sideMusicBass, _bottomMusicBass;
+    readonly DiscordEarOverlay _discordEarOverlay = new();
     bool HasCompanionBass => _musicBass != null && !Settings.GameMode && !IsConcealed &&
         WantsMusicBubble() && Settings.DiscordMusicState != DiscordMusicState.Mini;
     double NormalLyricInset => NormalLyricBox.Margin.Left + NormalLyricBox.Margin.Right;
@@ -84,6 +85,7 @@ public partial class MainWindow
             BassLayer.Children.Remove(_discordBass);
             _discordBass = null;
             _discordBassAvatar = null;
+            _discordEarOverlay.Hide();
         }
         VoiceBassSlot.Width = BassBadgeWidth;
         bool face = _discordBassFaceEnabled = show && enabled;
@@ -118,6 +120,7 @@ public partial class MainWindow
     void ApplyDiscordBassAvatar(BitmapSource? image)
     {
         if (_discordBass is { } mascot) mascot.Tint = CoverPalette.AvatarGradient(image);
+        SyncDiscordEarOverlay();
         SyncDiscordBassPreview();
     }
 
@@ -351,6 +354,17 @@ public partial class MainWindow
         if (_discordBassMotion.Tick(now, BassMotionAllowed)) StartShapeLoop();
     }
 
+    void SyncDiscordEarOverlay()
+    {
+        if (_discordBass is not { CanDrawEars: true } cat || _hwnd == IntPtr.Zero || IsConcealed)
+        {
+            _discordEarOverlay.Hide();
+            return;
+        }
+
+        cat.ExternalEars = _discordEarOverlay.Update(_hwnd, this, BassLayer, cat, Root.Opacity);
+    }
+
     void PlaceRimBass(Rect pill)
     {
         const double headroom = BassMascot.RimHeadroom;
@@ -376,7 +390,7 @@ public partial class MainWindow
             double exposedCall = Math.Min(voiceRoom, headroom);
             var voiceRim = rimEars ? new Rect(voicePill.Left, voicePill.Top, voicePill.Width, 34)
                 : new Rect(badgeLeft, voicePill.Top + headroom - exposedCall, badgeWidth, 34 - headroom);
-            call.Place(new(voiceRim, rimEars ? Math.Min(voiceRoom, DiscordEarHeadroom) : headroom, 0, 0, _discordBassMotion.Gaze.Value,
+            call.Place(new(voiceRim, rimEars ? DiscordEarHeadroom : headroom, 0, 0, _discordBassMotion.Gaze.Value,
                 Math.Clamp(_discordBassMotion.Sleep.Value, 0, 1),
                 BassMotionAllowed ? _discordBassMotion.Blink(now) : 0,
                 BassMotionAllowed ? _discordBassMotion.Smile(now) : 0,

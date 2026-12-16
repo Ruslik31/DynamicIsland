@@ -365,6 +365,7 @@ public partial class MainWindow : Window
             _eqLoop.Stop();
             _seekLoop.Stop();
             _partLoop.Stop();
+            Safely(_discordEarOverlay.Dispose);
             Safely(_media.Dispose);
             Safely(_network.Dispose);
             Safely(_weather.Dispose);

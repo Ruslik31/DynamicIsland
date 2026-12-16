@@ -6,6 +6,9 @@ using DynamicIsland;
 
 static class CompanionProbe
 {
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hwnd);
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr hwnd, uint command);
+
     internal static async Task Run(MainWindow window, MethodInfo morph, Type viewType)
     {
         const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
@@ -43,19 +46,60 @@ static class CompanionProbe
         object voicePanel = Enum.Parse(noPanel.GetType(), "Voice");
         Call("UpdateView");
         await Task.Delay(350);
-        foreach (object panel in new[] { voicePanel, noPanel })
+        var overlay = (DiscordEarOverlay)app.GetField("_discordEarOverlay", hidden)!.GetValue(window)!;
+        var hoverFlag = app.GetField("_hovered", hidden)!;
+        foreach (object panel in new[] { voicePanel, noPanel, voicePanel, noPanel })
         {
             Call("SelectPanel", panel);
             Call("UpdateView");
-            for (int frame = 0; frame < 19; frame++)
+            for (int frame = 0; frame < 52; frame++)
             {
-                await Task.Delay(19);
-                if (!voiceCat.IsVisible || voiceCat.DrawingBounds().IsEmpty)
-                    throw new Exception($"Discord ears flickered at frame {frame} when switching to {View()}");
+                await Task.Delay(20);
+                if (frame == 4 || frame == 18)
+                {
+                    hoverFlag.SetValue(window, frame == 18);
+                    Call("UpdateTargets");
+                }
+                if (frame is 14 or 32) Call("StayOnTop");
+                if (!voiceCat.IsVisible || !voiceCat.ExternalEars || overlay.DrawingBounds.IsEmpty || !IsWindowVisible(overlay.Handle))
+                    throw new Exception($"The Discord ear overlay flickered at frame {frame} while switching to {View()}");
                 ViewProbe.CheckEarRegion(window, voiceCat, (BassMascot.Pose)poseField.GetValue(voiceCat)!);
+                if (frame % 8 == 3)
+                {
+                    var rim = new System.Windows.Media.Imaging.RenderTargetBitmap(650, 96, 96, 96, PixelFormats.Pbgra32);
+                    rim.Render(overlay.Visual);
+                    var rect = overlay.DrawingBounds;
+                    int x = (int)Math.Floor(rect.Left), y = Math.Max(0, (int)Math.Floor(rect.Top));
+                    int w = (int)Math.Ceiling(rect.Right) - x, h = (int)Math.Ceiling(rect.Bottom) - y;
+                    var pixels = new byte[w * h * 4];
+                    rim.CopyPixels(new Int32Rect(x, y, w, h), pixels, w * 4, 0);
+                    if (!Enumerable.Range(0, w * h).Any(i => i % w < w / 3 && pixels[i * 4 + 3] > 45) ||
+                        !Enumerable.Range(0, w * h).Any(i => i % w > 2 * w / 3 && pixels[i * 4 + 3] > 45))
+                        throw new Exception($"Missing raster ear on one side at frame {frame}");
+                }
             }
         }
-        Console.WriteLine("PASS Discord ears remain rendered throughout expand and collapse");
+        hoverFlag.SetValue(window, false);
+        var mainHwnd = new System.Windows.Interop.WindowInteropHelper(window).Handle;
+        if (GetWindow(overlay.Handle, 4) != mainHwnd)
+            throw new Exception("The decorative popup is not owned by the island");
+        var oldClip = ((int L, int T, int R, int B, int Rad)[])app.GetField("_region", hidden)!.GetValue(window)!;
+        if (!Native.SetShapeRegion(mainHwnd, [], []))
+            throw new Exception("Could not temporarily blank the test owner's region");
+        try
+        {
+            if (!IsWindowVisible(overlay.Handle) || overlay.DrawingBounds.IsEmpty ||
+                !Native.IsClickThrough(overlay.Handle))
+                throw new Exception("The decorative popup depends on the owner region or receives input");
+        }
+        finally
+        {
+            if (!Native.SetShapeRegion(mainHwnd, oldClip, []))
+                throw new Exception("Could not restore the test owner's region");
+            app.GetField("_region", hidden)!.SetValue(window, Array.Empty<(int, int, int, int, int)>());
+            Call("ApplyShape");
+        }
+        Console.WriteLine("PASS two expand/collapse cycles including a full second after each close, raster checks and independence from the owner clip");
 
         foreach (var state in new[] { DiscordMusicState.Compact, DiscordMusicState.Normal, DiscordMusicState.Mini })
         {
