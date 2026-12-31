@@ -18,11 +18,11 @@ sealed class Updater
     const string HashPrefix = "sha256:";
     const int MaxNotes = 6;
     const int BufferSize = 1 << 16;
-    const int CleanUpAttempts = 10;
+    const string ReadyPrefix = @"Local\DiscordIsland.Ready.";
+    const string ReadyVariable = "DISCORDISLAND_UPDATE_READY";
     static readonly TimeSpan CheckInterval = TimeSpan.FromMinutes(30);
     static readonly TimeSpan CheckTimeout = TimeSpan.FromSeconds(15);
     static readonly TimeSpan StallTimeout = TimeSpan.FromSeconds(30);
-    static readonly TimeSpan CleanUpRetry = TimeSpan.FromSeconds(1);
     static readonly HttpClient Http;
 
     static Updater()
@@ -87,9 +87,11 @@ sealed class Updater
         }
     }
 
-    public async Task<bool> InstallAsync()
+    public bool RequiresManualDownload => State == Stage.Available && !HasDigest(_digest);
+
+    public async Task<bool> PrepareInstallAsync()
     {
-        if (State != Stage.Available) return false;
+        if (State != Stage.Available || RequiresManualDownload) return false;
 
         Percent = 0;
         DownloadedBytes = 0;
@@ -98,8 +100,6 @@ sealed class Updater
         {
             await DownloadAsync();
             SetState(Stage.Installing);
-            await Task.Run(() => ReplaceAndLaunch(ExePath, OldPath, DownloadPath,
-                () => Process.Start(new ProcessStartInfo(ExePath, RestartedFlag) { UseShellExecute = false })));
             return true;
         }
         catch (Exception ex)
@@ -146,25 +146,75 @@ sealed class Updater
         Percent = 100;
     }
 
+    static bool HasDigest(string digest) => digest.Length == HashPrefix.Length + 64
+        && digest.StartsWith(HashPrefix, StringComparison.OrdinalIgnoreCase)
+        && digest.AsSpan(HashPrefix.Length).IndexOfAnyExcept("0123456789abcdefABCDEF") < 0;
+
     internal static void VerifyDownload(long done, long total, string digest, string hash)
     {
         if (done == 0) throw new InvalidDataException("Empty update.");
         if (total > 0 && done != total) throw new IOException($"The update came short: {done} of {total} bytes.");
-        if (digest.Length > 0 && !hash.Equals(digest, StringComparison.OrdinalIgnoreCase))
+        if (!HasDigest(digest) || !hash.Equals(digest, StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("The update does not match the hash GitHub gives for it.");
     }
 
-    internal static void ReplaceAndLaunch(string exePath, string oldPath, string downloadPath, Func<Process?> launch)
+    // The old UI has stopped and released the mutex. Its process stays alive to supervise the new one.
+    public void CompleteInstall()
+    {
+        if (State != Stage.Installing) return;
+        try
+        {
+            ReplaceAndLaunch(ExePath, OldPath, DownloadPath, signal =>
+            {
+                using var file = new FileStream(ExePath, FileMode.Open, FileAccess.Read, FileShare.Read);
+                VerifyDownload(file.Length, TotalBytes, _digest, HashPrefix + Convert.ToHexString(SHA256.HashData(file)));
+                var start = new ProcessStartInfo(ExePath, RestartedFlag) { UseShellExecute = false };
+                start.Environment[ReadyVariable] = signal;
+                return Process.Start(start);
+            });
+        }
+        catch (Exception ex)
+        {
+            App.Log(ex);
+            // A failed rollback may have left an unconfirmed file at ExePath.
+            if (ex is AggregateException) return;
+            try
+            {
+                using var previous = Process.Start(new ProcessStartInfo(ExePath, RestartedFlag + " --rollback")
+                    { UseShellExecute = false });
+            }
+            catch (Exception restartError) { App.Log(restartError); }
+        }
+    }
+
+    internal static void ReplaceAndLaunch(string exePath, string oldPath, string downloadPath,
+        Func<string, Process?> launch, TimeSpan? timeout = null)
     {
         // A recovery copy left by a previous interrupted update must not block this one.
         if (!File.Exists(downloadPath)) throw new FileNotFoundException("The update file is missing.", downloadPath);
+        string name = ReadyPrefix + Guid.NewGuid().ToString("N");
+        using var ready = new EventWaitHandle(false, EventResetMode.ManualReset, name);
+        using var confirmed = new EventWaitHandle(false, EventResetMode.ManualReset, name + ".ok");
         if (File.Exists(oldPath)) File.Move(oldPath, $"{oldPath}.backup-{Guid.NewGuid():N}");
         File.Move(exePath, oldPath);
         try
         {
             File.Move(downloadPath, exePath);
-            using Process restarted = launch()
+            using Process restarted = launch(name)
                 ?? throw new InvalidOperationException("Could not start the updated executable.");
+            var clock = Stopwatch.StartNew();
+            while (!ready.WaitOne(100))
+            {
+                if (restarted.HasExited) throw new InvalidOperationException($"Update exited with {restarted.ExitCode} before startup.");
+                if (clock.Elapsed < (timeout ?? TimeSpan.FromSeconds(30))) continue;
+                try { restarted.Kill(); }
+                catch (InvalidOperationException) when (restarted.HasExited) {}
+                if (!restarted.WaitForExit(3000)) throw new TimeoutException("The unresponsive update could not be stopped.");
+                throw new TimeoutException("The update did not finish starting.");
+            }
+            if (restarted.WaitForExit(750))
+                throw new InvalidOperationException($"Update exited with {restarted.ExitCode} during startup.");
+            confirmed.Set();
         }
         catch (Exception installError)
         {
@@ -177,14 +227,28 @@ sealed class Updater
         }
     }
 
-    public static void CleanUp() => Task.Run(async () =>
+    public static async Task SignalReadyAsync()
     {
-        for (int attempt = 0; attempt < CleanUpAttempts && File.Exists(OldPath); attempt++)
+        string? name = Environment.GetEnvironmentVariable(ReadyVariable);
+        Environment.SetEnvironmentVariable(ReadyVariable, null);
+        if (name == null || !name.StartsWith(ReadyPrefix, StringComparison.Ordinal) ||
+            !Guid.TryParseExact(name[ReadyPrefix.Length..], "N", out _)) return;
+        try
         {
-            try { File.Delete(OldPath); }
-            catch { await Task.Delay(CleanUpRetry); }
+            using var signal = EventWaitHandle.OpenExisting(name);
+            using var confirmed = EventWaitHandle.OpenExisting(name + ".ok");
+            signal.Set();
+            if (!await Task.Run(() => confirmed.WaitOne(TimeSpan.FromSeconds(5)))) return;
         }
-    });
+        catch (Exception ex) { App.Log(ex); return; }
+        for (int attempt = 0; attempt < 10 && File.Exists(OldPath); attempt++)
+        {
+            await Task.Delay(TimeSpan.FromSeconds(1));
+            try { File.Delete(OldPath); return; }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+    }
 
     void SetState(Stage stage)
     {

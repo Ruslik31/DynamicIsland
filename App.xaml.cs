@@ -11,6 +11,16 @@ public partial class App : Application
     static readonly TimeSpan PredecessorExitTimeout = TimeSpan.FromSeconds(10);
 
     Mutex? _mutex;
+    internal Updater? PendingUpdate { get; set; }
+
+    protected override void OnExit(ExitEventArgs e)
+    {
+        base.OnExit(e);
+        if (PendingUpdate == null) return;
+        _mutex!.ReleaseMutex();
+        PendingUpdate.CompleteInstall();
+    }
+
     internal static bool Preview { get; private set; }
     internal static bool PreviewAutoExit { get; set; } = true;
 
@@ -141,10 +151,10 @@ public partial class App : Application
         }
 
         // 3. Проверка автозагрузки Windows на случай, если старый файл прописан там
-        if (!e.Args.Contains("--demo")) CheckAutostartRedirection(currentExePath, currentVersion);
+        if (!e.Args.Contains("--demo") && !e.Args.Contains(Updater.RestartedFlag))
+            CheckAutostartRedirection(currentExePath, currentVersion);
 
         ShowIsland(e);
-        if (e.Args.Contains(Updater.RestartedFlag)) Updater.CleanUp();
     }
 
     private void ShowIsland(StartupEventArgs e)
@@ -156,7 +166,20 @@ public partial class App : Application
             args.Handled = true;
             if (Preview) Shutdown(1);
         };
-        new MainWindow { IsHitTestVisible = !Preview }.Show();
+        var window = new MainWindow { IsHitTestVisible = !Preview };
+        if (!Preview && e.Args.Contains(Updater.RestartedFlag))
+        {
+            window.ContentRendered += OnRendered;
+            void OnRendered(object? sender, EventArgs args)
+            {
+                window.ContentRendered -= OnRendered;
+                if (e.Args.Contains("--rollback"))
+                    MessageBox.Show("Не удалось запустить обновление. Восстановлена предыдущая версия.", "Discord Island");
+                else
+                    _ = Updater.SignalReadyAsync();
+            }
+        }
+        window.Show();
     }
 
     private static void CheckAutostartRedirection(string currentExePath, Version currentVersion)

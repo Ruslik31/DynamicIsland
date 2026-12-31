@@ -482,7 +482,7 @@ public partial class MainWindow : Window
 
     void FinishUpdate()
     {
-        // The new instance waits for this process. Do not depend on a fade animation finishing.
+        ((App)Application.Current).PendingUpdate = _updater;
         try
         {
             _ticker.Stop();

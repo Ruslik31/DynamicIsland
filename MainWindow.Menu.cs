@@ -164,8 +164,10 @@ public partial class MainWindow
 
     async void Update_Click(object sender, RoutedEventArgs e)
     {
-        if (_updater.State != Updater.Stage.Available) await _updater.CheckAsync(true);
-        else if (await _updater.InstallAsync()) FinishUpdate();
+        if (_updater.RequiresManualDownload)
+            OpenLink(new Uri("https://github.com/Ruslik31/DynamicIsland/releases/latest"));
+        else if (_updater.State != Updater.Stage.Available) await _updater.CheckAsync(true);
+        else if (await _updater.PrepareInstallAsync()) FinishUpdate();
     }
 
     readonly record struct UpdateSnapshot(Updater.Stage Stage, bool Loading, bool Found, Version Version);
@@ -217,6 +219,7 @@ public partial class MainWindow
         UpdateLoad.SetVisible(loading);
         UpdateButton.Content = stage switch
         {
+            Updater.Stage.Available when _updater.RequiresManualDownload => "Скачать вручную на GitHub",
             Updater.Stage.Available => "Обновить и перезапустить",
             Updater.Stage.Checking => "Проверяю…",
             Updater.Stage.Failed => "Попробовать ещё раз",
