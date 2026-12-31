@@ -124,6 +124,24 @@ static class DisplayProbe
         }
         Call("HideAtEdge");
         Check((bool)Field("_atEdge").GetValue(window)!, "edge hide re-arms after interaction");
+        Set("_discordMusicBubble", false);
+        Call("UpdateTargets");
+        Settle();
+        Check(window.ActualHeight <= 100, "edge handle rests in a compact window when music is separate");
+        var pull = Field("_edgePull").GetValue(window).AsSpring();
+        pull.Snap(112); // Large but valid resisted pull, below the 124 DIP limit.
+        Settle();
+        var handle = Bounds(window.EdgeZone);
+        Check(window.EdgeZone.IsVisible && handle.Top > 96 && handle.Bottom <= window.ActualHeight &&
+            InRegion(new Point(handle.Left + handle.Width / 2, handle.Top + 7)),
+            "long edge pull stays inside the window and hit region while held");
+        pull.Target = 0;
+        Call("AdvanceShape", .01);
+        window.UpdateLayout();
+        Check(Bounds(window.EdgeZone).Bottom <= window.ActualHeight, "returning edge handle has room to spring back");
+        Settle();
+        Check(window.ActualHeight <= 100, "edge handle releases extra height after settling");
+        Set("_discordMusicBubble", true);
         Field("_atEdge").SetValue(window, false);
 
         var lyrics = (LyricsService)Field("_lyrics").GetValue(window)!;

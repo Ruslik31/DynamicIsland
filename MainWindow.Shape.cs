@@ -99,7 +99,7 @@ public partial class MainWindow
         if (dragging) TuneDragSprings(true);
         UpdateBubbleTargets(compact);
         // Grow before the transition starts. Shrink only after the spring and dock return settle.
-        _targetWindowHeight = shape.Height > CompactMaxHeight || _grab == Grab.Pull
+        _targetWindowHeight = !compact || _grab == Grab.Pull
             ? OpenWindowHeight : BubbleMusicShown ? CompanionWindowHeight : CompactWindowHeight;
         if (Height < _targetWindowHeight) Height = _targetWindowHeight;
         UpdatePullHandleTargets();
@@ -331,8 +331,11 @@ public partial class MainWindow
         {
             EndMorph();
             EndGrowFromBubble();
-            if (Height > _targetWindowHeight) Height = _targetWindowHeight;
         }
+        // The edge handle moves independently of the island, up to 124 DIP plus its own height.
+        // Its spring can be stationary while held. Keep the extra room until the return settles.
+        double requiredHeight = _edgePull.Target > 0 ? Math.Max(CompanionWindowHeight, _targetWindowHeight) : _targetWindowHeight;
+        if (Height < requiredHeight || (!moving && Height > requiredHeight)) Height = requiredHeight;
         ApplyShape();
         return moving || IsLyricSettling || BassAnimating;
     }
