@@ -22,9 +22,9 @@ public partial class MainWindow
     readonly Spring _lookScroll = new(0, 260, 30);
     readonly Spring _updateNotesScroll = new(0, 260, 30);
 
-    void SettingsRow_Click(object sender, RoutedEventArgs e) => ShowPanelAndCheckUpdate(Panel.Settings);
+    void SettingsRow_Click(object sender, RoutedEventArgs e) => ShowPanel(Panel.Settings);
 
-    void UpdateRow_Click(object sender, RoutedEventArgs e) => ShowPanelAndCheckUpdate(Panel.Update);
+    void UpdateRow_Click(object sender, RoutedEventArgs e) => ShowPanel(Panel.Update);
 
     void UpdateBack_Click(object sender, RoutedEventArgs e) => ShowPanel(Panel.Settings);
 
@@ -38,10 +38,15 @@ public partial class MainWindow
 
     void Exit_Click(object sender, RoutedEventArgs e) => Exit();
 
-    void ShowPanelAndCheckUpdate(Panel panel)
+    void UpdateFrequency_Click(object sender, RoutedEventArgs e)
     {
-        ShowPanel(panel);
-        _ = _updater.CheckAsync();
+        int index = UpdateFrequency.PickUnderPointer();
+        int next = Settings.UpdateIntervals[index];
+        if (next == Settings.UpdateMinutes) return;
+        bool starting = Settings.UpdateMinutes == 0 || _updateCheckTimer.Interval == TimeSpan.FromSeconds(5);
+        Settings.UpdateMinutes = next;
+        UpdateFrequency.Set(index, true);
+        if (!App.Preview) ScheduleUpdateChecks(starting);
     }
 
     void Autostart_Click(object sender, RoutedEventArgs e)
@@ -166,7 +171,7 @@ public partial class MainWindow
     {
         if (_updater.RequiresManualDownload)
             OpenLink(new Uri("https://github.com/Ruslik31/DynamicIsland/releases/latest"));
-        else if (_updater.State != Updater.Stage.Available) await _updater.CheckAsync(true);
+        else if (_updater.State != Updater.Stage.Available) await _updater.CheckAsync();
         else if (await _updater.PrepareInstallAsync()) FinishUpdate();
     }
 
@@ -201,6 +206,7 @@ public partial class MainWindow
     void SyncUpdatePage(UpdateSnapshot snapshot)
     {
         var (stage, loading, found, version) = snapshot;
+        UpdateFrequency.Set(Array.IndexOf(Settings.UpdateIntervals, Settings.UpdateMinutes), false);
         UpdateVersion.Text = version.ToString();
         UpdateFrom.Text = stage switch
         {
@@ -222,6 +228,7 @@ public partial class MainWindow
             Updater.Stage.Available when _updater.RequiresManualDownload => "Скачать вручную на GitHub",
             Updater.Stage.Available => "Обновить и перезапустить",
             Updater.Stage.Checking => "Проверяю…",
+            Updater.Stage.Idle => "Проверить сейчас",
             Updater.Stage.Failed => "Попробовать ещё раз",
             _ => "Проверить ещё раз",
         };
@@ -247,6 +254,8 @@ public partial class MainWindow
 
     void FitUpdatePage()
     {
+        double available = _display is { } display ? display.Bounds.Height / display.Scale : SystemParameters.PrimaryScreenHeight;
+        UpdateNotesBox.MaxHeight = Math.Clamp((available - Settings.Gap) * 100 / Settings.Scale - 242, 40, 216);
         UpdateBody.Measure(new Size(UpdatePage.Width, double.PositiveInfinity));
         double height = Math.Ceiling(UpdateBody.DesiredSize.Height) + UpdatePagePadding;
         if (height == UpdatePage.Height) return;

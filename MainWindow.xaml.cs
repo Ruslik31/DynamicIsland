@@ -115,7 +115,7 @@ public partial class MainWindow : Window
     readonly Updater _updater = new();
     readonly Stopwatch _clock = Stopwatch.StartNew();
     readonly DispatcherTimer _ticker = new() { Interval = TickInterval };
-    readonly DispatcherTimer _updateCheckTimer = new() { Interval = TimeSpan.FromSeconds(5) };
+    readonly DispatcherTimer _updateCheckTimer = new();
     readonly DelayedAction _transientTimeout, _collapseTimeout, _awayTimeout;
     double _shrinkGraceUntil;
     readonly View? _forcedView;
@@ -408,7 +408,6 @@ public partial class MainWindow : Window
             return;
         }
         if (_forcedTimerSeconds > 0) StartTimer(TimeSpan.FromSeconds(_forcedTimerSeconds));
-        if (_forcedView == View.Update) _ = _updater.CheckAsync();
         if (_forcedHeadsetCharge >= 0)
             ShowHeadset("AirPods Pro", Enum.TryParse(Argument("--gadget"), true, out Gadget.Model model) ? model : Gadget.Model.Earbuds,
                 _forcedHeadsetCharge, _forcedHeadsetCharge <= HeadsetLowPercent);
@@ -428,9 +427,20 @@ public partial class MainWindow : Window
     {
         _updateCheckTimer.Tick += async (_, _) =>
         {
-            _updateCheckTimer.Interval = TimeSpan.FromHours(2);
+            ScheduleUpdateChecks(first: false);
+            if (Settings.UpdateMinutes == 0) return;
             await CheckForUpdateSilentlyAsync();
         };
+        ScheduleUpdateChecks(first: true);
+    }
+
+    void ScheduleUpdateChecks(bool first)
+    {
+        _updateCheckTimer.Stop();
+        if (Settings.UpdateMinutes == 0) return;
+        _updateCheckTimer.Interval = first
+            ? TimeSpan.FromSeconds(5)
+            : TimeSpan.FromMinutes(Settings.UpdateMinutes);
         _updateCheckTimer.Start();
     }
 
@@ -793,6 +803,9 @@ public partial class MainWindow : Window
 
     void ShowTransient(View view, double seconds, bool force = false)
     {
+        // The alarm owns the notice and its timeout until dismissal. Volume, charge,
+        // Discord and other direct callers must not replace either of them.
+        if (_ringing && !(force && view == View.Notice)) return;
         if (force) _panel = Panel.None;
         else if (_panel != Panel.None || _hiddenByFullscreen || _sentAway) return;
         _transientView = view;

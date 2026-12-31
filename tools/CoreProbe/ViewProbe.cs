@@ -123,6 +123,13 @@ static class ViewProbe
                 var morph = type.GetMethod("MorphTo", Hidden)!;
                 var voice = views.Keys.Cast<object>().Single(k => k.ToString() == "VoiceBig");
                 await Task.Delay(350);
+                if (Environment.GetCommandLineArgs().Contains("--reliability"))
+                {
+                    await ReliabilityProbe.Run(window, voice.GetType());
+                    finished = true;
+                    app.Shutdown();
+                    return;
+                }
                 if (Environment.GetCommandLineArgs().Contains("--outside"))
                 {
                     await Task.Delay(750);

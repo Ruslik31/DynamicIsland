@@ -295,7 +295,7 @@ public partial class MainWindow
         Panel clickedPanel = BubblePanelAt(e.GetPosition(Bubble).X);
         if (clickedPanel == Panel.Update)
         {
-            ShowPanelAndCheckUpdate(Panel.Update);
+            ShowPanel(Panel.Update);
             return;
         }
         if (clickedPanel == Panel.Player)

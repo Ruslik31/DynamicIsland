@@ -20,7 +20,6 @@ sealed class Updater
     const int BufferSize = 1 << 16;
     const string ReadyPrefix = @"Local\DiscordIsland.Ready.";
     const string ReadyVariable = "DISCORDISLAND_UPDATE_READY";
-    static readonly TimeSpan CheckInterval = TimeSpan.FromMinutes(30);
     static readonly TimeSpan CheckTimeout = TimeSpan.FromSeconds(15);
     static readonly TimeSpan StallTimeout = TimeSpan.FromSeconds(30);
     static readonly HttpClient Http;
@@ -32,7 +31,6 @@ sealed class Updater
     }
 
     string _downloadUrl = "", _digest = "";
-    DateTime _checkedAt;
 
     public static Version CurrentVersion { get; }
 
@@ -55,10 +53,9 @@ sealed class Updater
     static string OldPath => ExePath + ".old";
     static string DownloadPath => ExePath + ".new";
 
-    public async Task CheckAsync(bool force = false)
+    public async Task CheckAsync()
     {
         if (State == Stage.Checking || IsUpdating) return;
-        if (!force && State != Stage.Failed && DateTime.UtcNow - _checkedAt < CheckInterval) return;
 
         SetState(Stage.Checking);
         try
@@ -77,7 +74,6 @@ sealed class Updater
                 if (asset.TryGetProperty("digest", out JsonElement digest)) _digest = digest.GetString() ?? "";
                 if (asset.TryGetProperty("size", out JsonElement size)) TotalBytes = size.GetInt64();
             }
-            _checkedAt = DateTime.UtcNow;
             SetState(LatestVersion > CurrentVersion && _downloadUrl.Length > 0 ? Stage.Available : Stage.Latest);
         }
         catch (Exception ex)

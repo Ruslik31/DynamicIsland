@@ -94,6 +94,7 @@ public partial class MainWindow
     UniformGrid SourceChips => PageElement<UniformGrid>(LyricsPage, nameof(SourceChips));
 
     Grid UpdatePage => (Grid)_views[View.Update];
+    Segments UpdateFrequency => PageElement<Segments>(UpdatePage, nameof(UpdateFrequency));
     StackPanel UpdateBody => PageElement<StackPanel>(UpdatePage, nameof(UpdateBody));
     TextBlock UpdateVersion => PageElement<TextBlock>(UpdatePage, nameof(UpdateVersion));
     TextBlock UpdateFrom => PageElement<TextBlock>(UpdatePage, nameof(UpdateFrom));

@@ -774,6 +774,12 @@
                                     <TextBlock x:Name="UpdateFrom" FontSize="13.5" Foreground="{StaticResource Dim}"
                                                Margin="9,0,0,5" VerticalAlignment="Bottom"/>
                                 </StackPanel>
+                                <TextBlock Style="{StaticResource Caption}" Margin="12,10,12,0" Text="АВТОПРОВЕРКА"/>
+                                <Button Style="{StaticResource RowButton}" Click="UpdateFrequency_Click" Height="34"
+                                        ToolTip="Первая проверка через 5 секунд. Выкл — только вручную.">
+                                    <local:Segments x:Name="UpdateFrequency" Style="{StaticResource RowSegments}"
+                                                    HorizontalAlignment="Stretch" CellPadding="3" Labels="30 мин|1 ч|2 ч|6 ч|24 ч|Выкл"/>
+                                </Button>
                                 <StackPanel x:Name="UpdateNotes" Margin="12,10,12,0">
                                     <TextBlock Style="{StaticResource Caption}" Text="ЧТО НОВОГО"/>
                                     <Border x:Name="UpdateNotesBox" MaxHeight="216" Margin="0,5,0,0" ClipToBounds="True">

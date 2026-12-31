@@ -86,6 +86,16 @@ static class Settings
     static readonly double[] CollapseDelays = [0.55, 1.5, 3.0, 5.0];
 
     const int MaxPosition = 4000;
+    internal static readonly int[] UpdateIntervals = [30, 60, 120, 360, 1440, 0];
+    static int _updateMinutes = ValidUpdateMinutes(Read(nameof(UpdateMinutes), 120));
+
+    internal static int ValidUpdateMinutes(int value) => UpdateIntervals.Contains(value) ? value : 120;
+    public static int UpdateMinutes
+    {
+        get => _updateMinutes;
+        set => Write(nameof(UpdateMinutes), _updateMinutes = ValidUpdateMinutes(value));
+    }
+
     static int _position = Math.Clamp(Read(nameof(Position), 0), -MaxPosition, MaxPosition);
     static bool _discordEnabled = ReadSwitch(nameof(DiscordEnabled), true);
     static bool _discordUsePlugin = ReadSwitch(nameof(DiscordUsePlugin), true);

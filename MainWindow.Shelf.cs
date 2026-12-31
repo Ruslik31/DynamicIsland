@@ -224,7 +224,7 @@ public partial class MainWindow
     void Root_DragOver(object sender, DragEventArgs e)
     {
         e.Handled = true;
-        if (_draggingOut || _hiddenByFullscreen || _sentAway || !e.Data.GetDataPresent(DataFormats.FileDrop))
+        if (_ringing || _draggingOut || _hiddenByFullscreen || _sentAway || !e.Data.GetDataPresent(DataFormats.FileDrop))
         {
             e.Effects = DragDropEffects.None;
             return;
