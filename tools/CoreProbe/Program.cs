@@ -178,11 +178,17 @@ static class Program
         var dispatcher = Dispatcher.CurrentDispatcher;
         using var media = new MediaService(dispatcher);
         SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(dispatcher));
-        var startup = media.StartAsync();
-        var elapsed = Stopwatch.StartNew();
-        while (!startup.IsCompleted && elapsed.Elapsed.TotalSeconds < 8)
-            dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
-        Check(startup.IsCompletedSuccessfully, "Windows media manager startup");
+        // The live media manager belongs to a signed-in Windows desktop session.
+        if (args.Contains("--headless"))
+            Console.WriteLine("SKIP Windows media manager startup (headless)");
+        else
+        {
+            var startup = media.StartAsync();
+            var elapsed = Stopwatch.StartNew();
+            while (!startup.IsCompleted && elapsed.Elapsed.TotalSeconds < 8)
+                dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+            Check(startup.IsCompletedSuccessfully, "Windows media manager startup");
+        }
         media.Dispose();
         media.Dispose();
         Check(!media.HasTrack && !media.IsPlaying && media.Position == TimeSpan.Zero && !media.SwitchSession(1), "media shutdown and repeated disposal");

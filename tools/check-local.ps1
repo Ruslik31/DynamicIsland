@@ -8,9 +8,12 @@ try {
     }
     Invoke-IslandCheck dotnet @('build', 'DiscordIsland.csproj', '-c', 'Release', '-warnaserror')
     Invoke-IslandCheck dotnet @('build', 'tools/BridgeProbe', '-c', 'Release', '-warnaserror')
-    foreach ($project in 'UpdaterProbe', 'VoiceProbe', 'CoreProbe') {
+    foreach ($project in 'UpdaterProbe', 'VoiceProbe') {
         Invoke-IslandCheck dotnet @('run', '-c', 'Release', '--project', "tools/$project")
     }
+    $core = @('run', '-c', 'Release', '--project', 'tools/CoreProbe')
+    if ($Headless) { $core += @('--', '--headless') }
+    Invoke-IslandCheck dotnet $core
     Invoke-IslandCheck dotnet @('run', '-c', 'Release', '--no-build', '--project', 'tools/CoreProbe', '--', '--lyrics-offline')
     Invoke-IslandCheck node @('--check', 'plugin/DiscordIslandBridge.plugin.js')
     Invoke-IslandCheck node @('tools/plugin-probe.cjs')
