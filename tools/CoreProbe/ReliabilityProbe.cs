@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.IO;
 using System.Windows.Threading;
 using DynamicIsland;
 
@@ -46,5 +47,19 @@ internal static class ReliabilityProbe
         if (((Updater)Field("_updater").GetValue(window)!).State != Updater.Stage.Idle)
             throw new Exception("Changing the period forced a request");
         Console.WriteLine("PASS automatic checks start after 5s, follow the selected interval and stop in manual mode");
+        if (Settings.ValidUpdateMinutes(-5) != 120 || Settings.ValidUpdateMinutes(999) != 120 ||
+            Settings.ValidUpdateMinutes(0) != 0) throw new Exception("Corrupt setting disabled automatic checks");
+        string missing = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        string[] saved = [];
+        var shelf = new Shelf(window.Dispatcher, [missing], paths => saved = paths);
+        var offline = shelf.Items.Single();
+        var loaded = new TaskCompletionSource<bool>();
+        shelf.PictureLoaded += item => { if (item == offline) loaded.TrySetResult(item.Unavailable); };
+        shelf.Add([AppContext.BaseDirectory]);
+        if (saved.Length != 2 || saved[0] != missing) throw new Exception("Saving the shelf dropped a disconnected drive");
+        if (!await loaded.Task.WaitAsync(TimeSpan.FromSeconds(4))) throw new Exception("Offline tile not marked");
+        shelf.Remove(shelf.Items[0]);
+        if (saved.Length != 1 || saved[0] != AppContext.BaseDirectory) throw new Exception("Explicit removal did not persist");
+        Console.WriteLine("PASS shelf keeps offline paths until explicit removal");
     }
 }

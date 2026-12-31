@@ -20,15 +20,23 @@ sealed class Shelf
         public string Name { get; } = System.IO.Path.GetFileName(path.TrimEnd('\\')) is { Length: > 0 } name ? name : path;
         public ImageSource? Picture { get; internal set; }
         public bool IsPhoto { get; internal set; }
+        public bool Unavailable { get; internal set; }
     }
 
     readonly Dispatcher _ui;
     readonly List<Item> _items = [];
+    readonly Action<string[]> _persist;
 
-    public Shelf(Dispatcher ui)
+    public Shelf(Dispatcher ui) : this(ui, App.Preview ? [] : Settings.Shelf, paths =>
+    {
+        if (!App.Preview) Settings.Shelf = paths;
+    }) { }
+
+    internal Shelf(Dispatcher ui, IEnumerable<string> saved, Action<string[]> persist)
     {
         _ui = ui;
-        AddNew(Settings.Shelf.Where(Exists));
+        _persist = persist;
+        AddNew(saved);
     }
 
     public IReadOnlyList<Item> Items => _items;
@@ -39,7 +47,7 @@ sealed class Shelf
 
     public bool Add(IEnumerable<string> paths)
     {
-        if (!AddNew(paths.Where(Exists))) return false;
+        if (!AddNew(paths)) return false;
         Save();
         return true;
     }
@@ -56,7 +64,10 @@ sealed class Shelf
         Save();
     }
 
-    public static bool Exists(string path) => File.Exists(path) || Directory.Exists(path);
+    public void Refresh(Item item)
+    {
+        if (_items.Contains(item)) LoadPictures([item]);
+    }
 
     bool AddNew(IEnumerable<string> paths)
     {
@@ -64,7 +75,7 @@ sealed class Shelf
         var known = _items.Select(item => item.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (string path in paths)
         {
-            if (!known.Add(path)) continue;
+            if (string.IsNullOrWhiteSpace(path) || !Path.IsPathFullyQualified(path) || !known.Add(path)) continue;
             var fresh = new Item(path);
             _items.Add(fresh);
             added.Add(fresh);
@@ -77,7 +88,7 @@ sealed class Shelf
 
     void Save()
     {
-        Settings.Shelf = _items.Select(item => item.Path).ToArray();
+        _persist(_items.Select(item => item.Path).ToArray());
         Changed?.Invoke();
     }
 
@@ -87,13 +98,14 @@ sealed class Shelf
         {
             foreach (Item item in items)
             {
-                BitmapSource? picture = ShellImage(item.Path, ThumbnailSize, ThumbnailOnly);
+                bool exists = File.Exists(item.Path) || Directory.Exists(item.Path);
+                BitmapSource? picture = exists ? ShellImage(item.Path, ThumbnailSize, ThumbnailOnly) : null;
                 bool photo = picture != null && IsOpaque(picture);
-                if (!photo) picture = ShellImage(item.Path, IconSize, IconOnly);
-                if (picture == null) continue;
+                if (exists && !photo) picture = ShellImage(item.Path, IconSize, IconOnly);
                 _ui.InvokeAsync(() =>
                 {
                     if (!_items.Contains(item)) return;
+                    item.Unavailable = !exists;
                     item.Picture = picture;
                     item.IsPhoto = photo;
                     PictureLoaded?.Invoke(item);

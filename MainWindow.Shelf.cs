@@ -179,7 +179,7 @@ public partial class MainWindow
         DragOut(tile);
     }
 
-    void Tile_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    async void Tile_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
     {
         if (_pressedTile != sender) return;
         e.Handled = true;
@@ -187,13 +187,24 @@ public partial class MainWindow
         _pressedTile = null;
         tile.ReleaseMouseCapture();
 
-        try { Process.Start(new ProcessStartInfo(tile.Item.Path) { UseShellExecute = true }); }
+        if (!tile.IsEnabled) return;
+        tile.IsEnabled = false;
+        try
+        {
+            await Task.Run(() =>
+            {
+                using var opened = Process.Start(new ProcessStartInfo(tile.Item.Path) { UseShellExecute = true });
+            });
+            if (tile.Item.Unavailable) _shelf.Refresh(tile.Item);
+        }
         catch (Exception ex)
         {
             App.Log(ex);
-            if (!Shelf.Exists(tile.Item.Path)) _shelf.Remove(tile.Item);
+            _shelf.Refresh(tile.Item);
             return;
         }
+        finally { tile.IsEnabled = true; }
+        if (_panel != Panel.Shelf || _ringing) return;
         SelectPanel(Panel.None);
         UpdateView();
         UpdateTargets();

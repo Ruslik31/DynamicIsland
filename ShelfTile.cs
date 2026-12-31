@@ -106,6 +106,17 @@ sealed class ShelfTile : Grid
 
     public void ShowPicture()
     {
+        ToolTip = Item.Unavailable ? $"Путь недоступен. Нажмите для повтора.\n{Item.Path}" : Item.Path;
+        _content.Children.Clear();
+        if (Item.Unavailable)
+        {
+            _content.Children.Add(new TextBlock
+            {
+                Text = "Нет связи", Foreground = Brushes.Orange, FontSize = 10,
+                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center
+            });
+            return;
+        }
         if (Item.Picture is not { } picture) return;
         FrameworkElement shown;
         if (Item.IsPhoto)
@@ -150,7 +161,6 @@ sealed class ShelfTile : Grid
             shown = holder;
         }
         shown.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, Ms(220)));
-        _content.Children.Clear();
         _content.Children.Add(shown);
     }
 
