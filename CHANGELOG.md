@@ -1,6 +1,51 @@
+# Discord Island 1.8.1
+
+[Русский](#русский) · [English](#english) · [Сравнить с 1.8.0](https://github.com/Ruslik31/DynamicIsland/compare/v1.8.0...v1.8.1)
+
+## Русский
+
+- Плеер раскрывается с первого клика в режимах «Мини» и «Сбоку».
+- Уведомления больше не прерывают будильник.
+- Управление звонком привязано к показанному аккаунту и каналу.
+- Частоту проверки обновлений можно выбрать в настройках.
+- Прогресс трека работает и при выключенной анимации.
+- Для онлайн-поиска текста песен требуется явное согласие.
+
+### После обновления
+
+Если нужен поиск текста, откройте «Текст песен» и включите «Искать текст онлайн». Ваш выбор источников сохранён. Если вы управляете звонками через BetterDiscord, обновите DiscordIslandBridge до **1.2.0** через меню Discord в острове. Для голосовых звонков через обычный Discord плагин не требуется.
+
+### Другие исправления
+
+- Остров восстанавливает список участников после переподключения. Команды, отправленные после смены канала или аккаунта, отклоняются. Плагин скрывает сообщения, если не может проверить блокировки и отключённые уведомления.
+- При автоскрытии и переходе в полноэкранный режим музыкальный островок скрывается вместе с основным. Исправлены возврат из плеера в звонок, вытягивание ручки и прокрутка меню на небольших экранах.
+- Во время перетаскивания громкости ползунок микшера сохраняет выбранную позицию. При недоступной громкости приложения колесо больше не меняет общую громкость Windows.
+- Компактное окно занимает меньше места. Ещё пять страниц создаются при первом открытии. На паузе плеер прекращает лишнюю отрисовку, а скрытые строки текста освобождают данные анимации.
+- Полка сохраняет ссылки на временно недоступные файлы. Windows DPAPI защищает сохранённый токен RPC.
+- По умолчанию первая проверка обновлений происходит через пять секунд, затем каждые два часа. Можно выбрать другой интервал или ручную проверку. При последующих обновлениях приложение проверит SHA-256 файла и восстановит предыдущую версию при сбое запуска.
+
+[Какие изменения Dynamic Island v1.31.1 вошли в форк](https://github.com/Ruslik31/DynamicIsland/blob/v1.8.1/docs/upstream-sync.md)
+
+## English
+
+The Mini and Side players now open on the first click. Notifications no longer interrupt alarms, and playback progress keeps moving when animation is disabled.
+
+**After upgrading**, enable online lyrics in the lyrics settings if you want to use them. Your source choices are preserved. For BetterDiscord call controls, update DiscordIslandBridge to **1.2.0** from the island's Discord menu. Native Discord voice support works without the plugin.
+
+- Call controls follow the displayed account and channel. Reconnecting restores the participant list. The bridge withholds messages when it cannot check blocks or mute settings.
+- Both islands hide together in full screen and auto-hide mode. Fixed the return to a call, long pulls on the edge handle and scrolling on short displays.
+- Mixer sliders stay under the pointer during a drag. When per-app volume is unavailable, the wheel leaves Windows master volume unchanged.
+- Reduced compact window height, deferred five more pages and cut unnecessary rendering for paused tracks and offscreen lyrics.
+- The shelf keeps temporarily unavailable files. Windows DPAPI protects the cached RPC token.
+- Update checks start after five seconds and repeat every two hours by default. Choose a different interval or manual checks in Settings. Future updates verify the executable's SHA-256 digest and restore the previous version if startup fails.
+
+**Windows x64** · [DiscordIsland.exe](https://github.com/Ruslik31/DynamicIsland/releases/download/v1.8.1/DiscordIsland.exe) · [DiscordIslandBridge.plugin.js](https://github.com/Ruslik31/DynamicIsland/releases/download/v1.8.1/DiscordIslandBridge.plugin.js)
+
+---
+
 # Discord Island 1.8.0
 
-[English](#english) · [Русский](#русский) · [Compare with 1.7.6](https://github.com/Ruslik31/DynamicIsland/compare/v1.7.6...v1.8.0)
+[English](#english-1) · [Русский](#русский-1) · [Compare with 1.7.6](https://github.com/Ruslik31/DynamicIsland/compare/v1.7.6...v1.8.0)
 
 ## English
 
