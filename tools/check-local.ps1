@@ -15,6 +15,7 @@ try {
     Invoke-IslandCheck node @('--check', 'plugin/DiscordIslandBridge.plugin.js')
     Invoke-IslandCheck node @('tools/plugin-probe.cjs')
     if ($Headless) { return }
+    Invoke-IslandCheck dotnet @('run', '-c', 'Release', '--no-build', '--project', 'tools/CoreProbe', '--', '--preview', '--upstream')
     Invoke-IslandCheck dotnet @('run', '-c', 'Release', '--no-build', '--project', 'tools/CoreProbe', '--', '--preview', '--player-policies')
     Invoke-IslandCheck dotnet @('run', '-c', 'Release', '--no-build', '--project', 'tools/CoreProbe', '--', '--preview')
     Invoke-IslandCheck dotnet @('run', '-c', 'Release', '--no-build', '--project', 'tools/CoreProbe', '--', '--preview', '--outside')

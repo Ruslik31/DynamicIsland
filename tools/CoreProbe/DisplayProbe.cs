@@ -73,6 +73,8 @@ static class DisplayProbe
             Panel("None");
             Settle();
             var card = mode == DiscordMusicState.Normal ? window.BottomMusic : window.Bubble;
+            Check(window.ActualHeight <= 185 && Bounds(card).Bottom + 2 <= window.ActualHeight,
+                $"{mode} companion fits compact native surface");
             foreach (var flag in new[] { "_sentAway", "_hiddenByFullscreen", "_atEdge" })
             {
                 var previous = card.TranslatePoint(new Point(card.ActualWidth / 2, 17), window);
@@ -100,6 +102,12 @@ static class DisplayProbe
                 Settle();
                 Check(InRegion(previous) && !window.EdgeZone.IsVisible, $"{mode} restores after {flag}");
             }
+            Call("OpenCompanionPlayer", mode == DiscordMusicState.Normal);
+            Settle();
+            Check(window.MediaBigView.IsVisible && window.Pill.Height >= 120 && window.Pill.Width >= 375 &&
+                window.ActualHeight > 600, $"{mode} opens the full player without another pointer event");
+            Panel("None");
+            Settle();
         }
         timer.Stop();
         items.Clear();
