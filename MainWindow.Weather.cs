@@ -44,7 +44,7 @@ public partial class MainWindow
     void SyncMenuWeather()
     {
         MenuWeather.Text = _weather.Now != null ? InfoWeather.Text : "";
-        MenuWeatherIcon.Kind = InfoWeatherIcon.Kind;
+        MenuWeatherIcon.Kind = _weather.Now != null ? InfoWeatherIcon.Kind : Glyph.CloudSun;
     }
 
     void SyncWeather()

@@ -30,6 +30,9 @@ static class UpstreamProbe
         }
 
         string[] deferred = ["Menu", "TimerSet", "RecordSet", "Place", "Qr"];
+        var weather = (WeatherService)Field("_weather").GetValue(window)!;
+        var report = typeof(WeatherService).GetProperty(nameof(WeatherService.Now))!;
+        report.SetValue(weather, null);
         Call("SyncRecord");
         Call("SyncWeather");
         Call("SyncShelf");
@@ -50,6 +53,11 @@ static class UpstreamProbe
         Call("StartTimer", TimeSpan.FromMinutes(5));
         var menu = await Open("Menu");
         Check(HeightDip() > 600 && menu.IsVisible, "menu expands the native surface before opening");
+        var weatherIcon = (Icon)menu.FindName("MenuWeatherIcon");
+        Check(weatherIcon.Kind == Glyph.CloudSun, "menu retains the neutral icon before a weather report");
+        report.SetValue(weather, new WeatherService.Report(-9, -15, 3, Sky.Snow, false, []));
+        Call("SyncWeather");
+        Check(weatherIcon.Kind == Glyph.Snow, "menu receives the weather report after opening");
         Check(menu.FindName("MenuTimer") is Digits { Text.Length: > 0 } &&
             menu.FindName("MenuDiscord") is TextBlock { Text.Length: > 0 }, "late menu reflects timer and Discord state");
         Call("StopTimer");
