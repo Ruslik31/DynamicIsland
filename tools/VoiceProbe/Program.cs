@@ -8,7 +8,7 @@ using DynamicIsland;
 using DynamicIsland.Discord;
 
 var dispatcher = Dispatcher.CurrentDispatcher;
-using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(70));
 var ct = timeout.Token;
 var dir = Directory.CreateTempSubdirectory("island-voice-");
 string pipeName = "island-test-" + Guid.NewGuid().ToString("N");
@@ -72,6 +72,12 @@ void Reply(string nonce, object data) => Send(new { nonce, data });
 
 try
 {
+    var hidden = new ChatMessage("1", "dm", false, "100", null, "", null, true,
+        new MessageAuthor("333", "Test", null, false), "", [new("private.txt", "")], 0, 0, null, false, null);
+    Check(MainWindow.Describe(hidden) == "Вложение" &&
+        MainWindow.Describe(hidden with { Attachments = [new("private.txt", ""), new("second.txt", "")] }) == "Вложения: 2"
+        && MainWindow.Describe(hidden with { AllowAttachmentName = true }) == "Вложение: private.txt",
+        "preview redacts legacy and hidden attachment names and preserves visible filenames");
     var obs = new ObsService();
     var pending = new TaskCompletionSource<JsonElement?>();
     var refresh = obs.RefreshRecordAsync(_ => pending.Task);
@@ -81,8 +87,19 @@ try
     Check(!obs.Recording && obs.Bytes == 0, "late OBS status cannot restart stopped recording");
 
     var tokenFile = Path.Combine(dir.FullName, "rpc_token.json");
-    File.WriteAllText(tokenFile, """{"token":"test-only"}""");
-    using var service = new DiscordService(dispatcher, dir.FullName, () => new DiscordRpcClient(dir.FullName, Connect));
+    File.WriteAllText(tokenFile, """{"token":"test-only"}""", System.Text.Encoding.UTF8);
+    var cache = new RpcTokenCache(tokenFile);
+    Check(cache.Load(ct) == "test-only" && !File.ReadAllText(tokenFile).Contains("test-only") &&
+        new RpcTokenCache(tokenFile).Load(ct) == "test-only", "DPAPI migration and restart with UTF-8 BOM");
+    int exchanges = 0;
+    using var service = new DiscordService(dispatcher, dir.FullName, () => new DiscordRpcClient(dir.FullName, Connect)
+    {
+        ExchangeToken = (code, cancel) =>
+        {
+            if (code != "synthetic" || cancel.IsCancellationRequested) throw new Exception("unexpected exchange");
+            return Task.FromResult<string?>(++exchanges == 1 ? null : "new-test-token");
+        }
+    });
     List<bool> moves = [];
     service.MemberMoved += (_, joined) => moves.Add(joined);
     service.Start(true);
@@ -137,6 +154,17 @@ try
         members = new[] { new { id = "123", name = "Alice" } } });
     Until(() => service.Voice.Channel?.IsAfk == true);
     Check(service.Me?.Id == "11" && service.Voice.Channel?.Name != "Backup", "RPC wins, bridge supplies AFK");
+    // The bridge is on a different account. A snapshot marks the end of the command batch.
+    service.ToggleMute();
+    service.ToggleDeafen();
+    service.SetUserVolume("123", 125);
+    service.Leave();
+    service.Refresh();
+    foreach (string cmd in new[] { "SET_VOICE_SETTINGS", "SET_VOICE_SETTINGS", "SET_USER_VOICE_SETTINGS", "SELECT_VOICE_CHANNEL" })
+        Reply(Request(cmd), new { });
+    Reply(Request("GET_VOICE_SETTINGS"), new { mute = true, deaf = true });
+    Reply(Request("GET_SELECTED_VOICE_CHANNEL"), new { id = "b", voice_states = new[] { user } });
+    Check(!File.ReadAllText(tokenFile).Contains("test-only"), "legacy token migrated without plaintext");
     Dispatch("VOICE_CHANNEL_SELECT", new { channel_id = (string?)null });
     Until(() => service.Voice.Channel?.Name == "Backup");
     Plugin(new { t = "speaking", userId = "123", speaking = true });
@@ -154,6 +182,32 @@ try
     Check(messages == 0 && service.Voice.Members.Count == 1, "invalid plugin frames leave state intact");
     service.SetBridgeEnabled(false);
     Check(!service.InCall && service.Voice.Members.Count == 0 && !File.Exists(configPath), "leave clears call and bridge file");
+    Check(service.ResetAuthorization() && !File.Exists(tokenFile) && service.Authorization == RpcAuthorization.Reset,
+        "authorization reset clears disk and pauses RPC");
+    service.RetryAuthorization();
+    server.WaitForConnectionAsync(ct).GetAwaiter().GetResult();
+    Receive();
+    Dispatch("READY", new { });
+    Send(new { nonce = Request("AUTHORIZE"), evt = "ERROR", data = new { message = "Denied" } });
+    Until(() => service.Authorization == RpcAuthorization.Denied);
+    Check(exchanges == 0, "denial waits for manual retry without exchange");
+    server.Disconnect();
+    service.RetryAuthorization();
+    server.WaitForConnectionAsync(ct).GetAwaiter().GetResult();
+    Receive();
+    Dispatch("READY", new { });
+    string consent = Request("AUTHORIZE");
+    if (args.Contains("--slow-consent")) Thread.Sleep(TimeSpan.FromSeconds(21));
+    Reply(consent, new { code = "synthetic" });
+    Reply(Request("AUTHENTICATE"), new { user = new { id = "11", username = "Test" } });
+    Reply(Request("GET_VOICE_SETTINGS"), new { mute = false });
+    Reply(Request("GET_SELECTED_VOICE_CHANNEL"), new { id = "alpha", voice_states = Array.Empty<object>() });
+    Until(() => service.Voice.Channel?.Id == "alpha");
+    Check(exchanges == 2 && service.IsRpcConnected && cache.Load(ct) == "new-test-token"
+        && !File.ReadAllText(tokenFile).Contains("new-test-token"),
+        "interactive consent, transient exchange failure, single RPC connection and encrypted token");
+    Check(service.ResetAuthorization() && !service.IsRpcConnected && !File.Exists(tokenFile),
+        "reset also stops an established session");
     service.Stop();
     Check(!service.Linked && !service.Started && service.JoinedAt == default, "stop resets state");
 }

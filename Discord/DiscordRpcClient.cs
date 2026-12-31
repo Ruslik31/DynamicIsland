@@ -23,7 +23,15 @@ public sealed class DiscordRpcClient : IDisposable
     private static readonly VoiceState EmptyVoiceState = new(null, [], false, false);
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(10) };
 
-    private readonly string _tokenFilePath;
+    private readonly RpcTokenCache _tokens;
+    private volatile RpcAuthorization _authorization;
+    private bool _initializing;
+    private volatile VoiceTarget? _target;
+    internal VoiceTarget? Target => _target;
+    internal RpcAuthorization Authorization => _authorization;
+    internal event Action? AuthorizationChanged;
+    internal bool ClearAuthorization() => _tokens.Clear();
+    internal Func<string, CancellationToken, Task<string?>> ExchangeToken { get; init; } = ExchangeCodeForTokenAsync;
     private readonly CancellationTokenSource _cts = new();
     private Task? _worker;
     private readonly SemaphoreSlim _sendLock = new(1, 1);
@@ -60,7 +68,7 @@ public sealed class DiscordRpcClient : IDisposable
         string dir = customTokenDir ?? Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "DiscordIsland");
         Directory.CreateDirectory(dir);
-        _tokenFilePath = Path.Combine(dir, "rpc_token.json");
+        _tokens = new RpcTokenCache(Path.Combine(dir, "rpc_token.json"));
     }
 
     private volatile bool _connected;
@@ -129,7 +137,7 @@ public sealed class DiscordRpcClient : IDisposable
                 }
             }
 
-            if (ct.IsCancellationRequested) break;
+            if (ct.IsCancellationRequested || Authorization is RpcAuthorization.Denied or RpcAuthorization.Failed) break;
             try { await Task.Delay(2000, ct).ConfigureAwait(false); }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { break; }
         }
@@ -178,6 +186,9 @@ public sealed class DiscordRpcClient : IDisposable
         _session = null;
         _subscriptions = Task.CompletedTask;
         IsConnected = false;
+        _initializing = false;
+        if (Authorization is not (RpcAuthorization.Failed or RpcAuthorization.Denied))
+            SetAuthorization(RpcAuthorization.Waiting);
         Me = null;
         _selfMute = _selfDeaf = false;
         _pipe = null;
@@ -201,7 +212,7 @@ public sealed class DiscordRpcClient : IDisposable
 
     // ---------- фрейминг Discord IPC (длина + opcode) ----------
 
-    private async Task SendFrameAsync(int opcode, string json, CancellationToken ct)
+    private async Task SendFrameAsync(int opcode, string json, CancellationToken ct, VoiceTarget? target = null)
     {
         NamedPipeClientStream? pipe = _pipe;
         ct.ThrowIfCancellationRequested();
@@ -216,6 +227,8 @@ public sealed class DiscordRpcClient : IDisposable
         await _sendLock.WaitAsync(ct).ConfigureAwait(false);
         try
         {
+            if (target is not null && (!ReferenceEquals(target, _target) || !ReferenceEquals(pipe, _pipe)))
+                throw new OperationCanceledException("Discord call changed");
             await pipe.WriteAsync(buffer.AsMemory(), ct).ConfigureAwait(false);
             await pipe.FlushAsync(ct).ConfigureAwait(false);
         }
@@ -225,7 +238,8 @@ public sealed class DiscordRpcClient : IDisposable
         }
     }
 
-    private async Task<JsonElement?> SendCommandAsync(string cmd, object? args = null, CancellationToken ct = default, Action<JsonElement>? apply = null)
+    private async Task<JsonElement?> SendCommandAsync(string cmd, object? args = null, CancellationToken ct = default, Action<JsonElement>? apply = null,
+        TimeSpan? timeout = null, VoiceTarget? target = null)
     {
         if (_cts.IsCancellationRequested || ct.IsCancellationRequested || _pipe is null) return null;
         string nonce = Guid.NewGuid().ToString("N");
@@ -249,9 +263,9 @@ public sealed class DiscordRpcClient : IDisposable
 
         try
         {
-            await SendFrameAsync(1, req.ToJsonString(), ct).ConfigureAwait(false);
+            await SendFrameAsync(1, req.ToJsonString(), ct, target).ConfigureAwait(false);
             using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct, _cts.Token);
-            timeoutCts.CancelAfter(TimeSpan.FromSeconds(15));
+            timeoutCts.CancelAfter(timeout ?? TimeSpan.FromSeconds(15));
             using (timeoutCts.Token.Register(() => tcs.TrySetCanceled()))
             {
                 return await tcs.Task.ConfigureAwait(false);
@@ -361,6 +375,8 @@ public sealed class DiscordRpcClient : IDisposable
 
     private void HandleReadyEvent(JsonElement root)
     {
+        if (_initializing) return;
+        _initializing = true;
         if (root.TryGetProperty("data", out JsonElement data) && data.TryGetProperty("user", out JsonElement userElem))
         {
             string id = userElem.GetProperty("id").GetString() ?? "";
@@ -379,52 +395,64 @@ public sealed class DiscordRpcClient : IDisposable
         }
     }
 
+    private void SetAuthorization(RpcAuthorization value)
+    {
+        if (_authorization == value) return;
+        _authorization = value;
+        AuthorizationChanged?.Invoke();
+    }
+
     private async Task AuthenticateAndInitAsync(CancellationToken ct)
     {
         try
         {
-            string? token = LoadCachedToken();
-            bool authenticated = false;
-
-            if (!string.IsNullOrEmpty(token))
+            string? token = _tokens.Load(ct);
+            if (string.IsNullOrEmpty(token) || !await TryAuthenticateWithTokenAsync(token, ct).ConfigureAwait(false))
             {
-                authenticated = await TryAuthenticateWithTokenAsync(token, ct).ConfigureAwait(false);
-            }
-
-            if (!authenticated)
-            {
-                var authResp = await SendCommandAsync("AUTHORIZE", new
+                ct.ThrowIfCancellationRequested();
+                SetAuthorization(RpcAuthorization.Authorizing);
+                var response = await SendCommandAsync("AUTHORIZE", new
                 {
-                    client_id = StreamkitClientId,
-                    scopes = RequiredScopes
-                }, ct).ConfigureAwait(false);
-
-                if (authResp is { } resp && resp.TryGetProperty("data", out var authData) && authData.TryGetProperty("code", out var codeElem))
+                    client_id = StreamkitClientId, scopes = RequiredScopes
+                }, ct, timeout: TimeSpan.FromMinutes(3)).ConfigureAwait(false);
+                ct.ThrowIfCancellationRequested();
+                if (response is not { } root || !root.TryGetProperty("data", out var data) ||
+                    data.ValueKind != JsonValueKind.Object || ReadString(data, "code") is not { Length: > 0 } code)
                 {
-                    string? code = codeElem.GetString();
-                    if (!string.IsNullOrEmpty(code))
-                    {
-                        token = await ExchangeCodeForTokenAsync(code).ConfigureAwait(false);
-                        if (!string.IsNullOrEmpty(token))
-                        {
-                            ct.ThrowIfCancellationRequested();
-                            SaveCachedToken(token);
-                            authenticated = await TryAuthenticateWithTokenAsync(token, ct).ConfigureAwait(false);
-                        }
-                    }
+                    // A declined prompt must never cause a new automatic prompt.
+                    SetAuthorization(response is { } reply && ReadString(reply, "evt") == "ERROR"
+                        ? RpcAuthorization.Denied : RpcAuthorization.Failed);
+                    return;
                 }
+                for (int attempt = 0; attempt < 3; attempt++)
+                {
+                    if (attempt > 0)
+                    {
+                        SetAuthorization(RpcAuthorization.Retrying);
+                        await Task.Delay(TimeSpan.FromSeconds(attempt), ct).ConfigureAwait(false);
+                    }
+                    token = await ExchangeToken(code, ct).ConfigureAwait(false);
+                    if (!string.IsNullOrEmpty(token)) break;
+                }
+                ct.ThrowIfCancellationRequested();
+                if (string.IsNullOrEmpty(token) || !await TryAuthenticateWithTokenAsync(token, ct).ConfigureAwait(false))
+                {
+                    ct.ThrowIfCancellationRequested();
+                    SetAuthorization(RpcAuthorization.Failed);
+                    return;
+                }
+                if (!_tokens.Save(token, ct)) Log(new IOException("Could not save the protected Discord RPC authorization"));
             }
-
-            if (authenticated)
-            {
-                await ChangeSubscriptionAsync("SUBSCRIBE", "VOICE_CHANNEL_SELECT", null, ct).ConfigureAwait(false);
-                await ChangeSubscriptionAsync("SUBSCRIBE", "VOICE_SETTINGS_UPDATE", null, ct).ConfigureAwait(false);
-                await QueryVoiceSettingsAsync(ct).ConfigureAwait(false);
-                await QueryCurrentVoiceChannelAsync(ct).ConfigureAwait(false);
-            }
+            await ChangeSubscriptionAsync("SUBSCRIBE", "VOICE_CHANNEL_SELECT", null, ct).ConfigureAwait(false);
+            await ChangeSubscriptionAsync("SUBSCRIBE", "VOICE_SETTINGS_UPDATE", null, ct).ConfigureAwait(false);
+            await QueryVoiceSettingsAsync(ct).ConfigureAwait(false);
+            await QueryCurrentVoiceChannelAsync(ct).ConfigureAwait(false);
         }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
         catch (Exception ex)
         {
+            if (ct.IsCancellationRequested) return;
+            SetAuthorization(RpcAuthorization.Failed);
             Log(ex);
         }
     }
@@ -443,54 +471,35 @@ public sealed class DiscordRpcClient : IDisposable
             Me = new DiscordUser(id, name, AvatarUrl(id, avatarHash));
             SelfChanged?.Invoke(Me);
             authenticated = IsConnected = true;
+            SetAuthorization(RpcAuthorization.Connected);
             Connected?.Invoke(Me);
         }).ConfigureAwait(false);
         return authenticated;
     }
 
-    private static async Task<string?> ExchangeCodeForTokenAsync(string code)
+    private static async Task<string?> ExchangeCodeForTokenAsync(string code, CancellationToken ct)
     {
         try
         {
             using var content = new StringContent(
                 JsonSerializer.Serialize(new { code }), Encoding.UTF8, "application/json");
-            using var resp = await Http.PostAsync(TokenBrokerUrl, content).ConfigureAwait(false);
-            if (!resp.IsSuccessStatusCode) return null;
+            using var resp = await Http.PostAsync(TokenBrokerUrl, content, ct).ConfigureAwait(false);
+            if (!resp.IsSuccessStatusCode)
+            {
+                if ((int)resp.StatusCode is >= 400 and < 500 and not 408 and not 429)
+                    throw new InvalidOperationException("Discord rejected the authorization code");
+                return null;
+            }
 
-            string json = await resp.Content.ReadAsStringAsync().ConfigureAwait(false);
+            string json = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
             using var doc = JsonDocument.Parse(json);
             return doc.RootElement.TryGetProperty("access_token", out var tok) ? tok.GetString() : null;
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
         {
-            Log(ex);
+            ct.ThrowIfCancellationRequested();
             return null;
         }
-    }
-
-    private string? LoadCachedToken()
-    {
-        try
-        {
-            if (!File.Exists(_tokenFilePath)) return null;
-            string json = File.ReadAllText(_tokenFilePath, Encoding.UTF8);
-            using var doc = JsonDocument.Parse(json);
-            return doc.RootElement.TryGetProperty("token", out var t) ? t.GetString() : null;
-        }
-        catch
-        {
-            return null;
-        }
-    }
-
-    private void SaveCachedToken(string token)
-    {
-        try
-        {
-            string json = JsonSerializer.Serialize(new { token, savedAt = DateTime.UtcNow });
-            File.WriteAllText(_tokenFilePath, json, Encoding.UTF8);
-        }
-        catch { /* пусто */ }
     }
 
     private Task ChangeSubscriptionAsync(string command, string eventName, object? args, CancellationToken ct)
@@ -567,6 +576,7 @@ public sealed class DiscordRpcClient : IDisposable
     private void ResetChannel(string? channel, string? guild)
     {
         Interlocked.Increment(ref _selection);
+        _target = null;
         _awaitingRoster = channel is not null;
         _currentChannelId = channel;
         _currentChannelName = null;
@@ -617,22 +627,39 @@ public sealed class DiscordRpcClient : IDisposable
         if (id is not null && _session is { } session) _ = QueryCurrentVoiceChannelAsync(session.Token, id);
     }
 
-    private Task QueryCurrentVoiceChannelAsync(CancellationToken ct, string? expected = null)
+    private async Task QueryCurrentVoiceChannelAsync(CancellationToken ct, string? expected = null)
     {
+        if (ct.IsCancellationRequested) return;
         long selection = Volatile.Read(ref _selection);
         long request = Interlocked.Increment(ref _snapshot);
-        return SendCommandAsync("GET_SELECTED_VOICE_CHANNEL", ct: ct, apply: root =>
+        bool Current() => !ct.IsCancellationRequested && selection == Volatile.Read(ref _selection)
+            && request == Volatile.Read(ref _snapshot);
+        for (int attempt = 0; attempt < 4 && Current(); attempt++)
         {
-            if (selection != Volatile.Read(ref _selection) || request != Volatile.Read(ref _snapshot)
-                || !root.TryGetProperty("data", out var data)) return;
-            if (data.ValueKind == JsonValueKind.Null && expected is null)
+            if (attempt > 0)
             {
-                SelectChannel(null, null);
-                BroadcastVoiceState();
+                try { await Task.Delay(TimeSpan.FromMilliseconds(350 * attempt), ct).ConfigureAwait(false); }
+                catch (OperationCanceledException) { return; }
+                if (!Current()) return;
             }
-            else if (data.ValueKind == JsonValueKind.Object && (expected is null || expected == ReadString(data, "id")))
-                ParseChannelSnapshot(data);
-        });
+            bool applied = false;
+            await SendCommandAsync("GET_SELECTED_VOICE_CHANNEL", ct: ct, timeout: TimeSpan.FromSeconds(2), apply: root =>
+            {
+                if (!Current() || ReadString(root, "evt") == "ERROR" || !root.TryGetProperty("data", out var data)) return;
+                if (data.ValueKind == JsonValueKind.Null && expected is null)
+                {
+                    SelectChannel(null, null);
+                    BroadcastVoiceState();
+                }
+                else if (data.ValueKind == JsonValueKind.Object && ReadString(data, "id") is { Length: > 0 } id
+                    && (expected is null || expected == id) &&
+                    data.TryGetProperty("voice_states", out var members) && members.ValueKind == JsonValueKind.Array)
+                    ParseChannelSnapshot(data);
+                else return;
+                applied = true;
+            }).ConfigureAwait(false);
+            if (applied) return;
+        }
     }
 
     private void LoadGuild(string guildId, CancellationToken ct)
@@ -787,7 +814,11 @@ public sealed class DiscordRpcClient : IDisposable
             bool speaking = _speakingUsers.Contains(member.Id);
             return member.Speaking == speaking ? member : member with { Speaking = speaking };
         }).OrderByDescending(m => m.Self).ToList();
-        Voice = new VoiceState(ch, members, _selfMute, _selfDeaf) { AwaitingRoster = _awaitingRoster };
+        if (ch is null || Me is null) _target = null;
+        else if (_target is not { } current || current.ChannelId != ch.Id ||
+            current.GuildId != ch.GuildId || current.AccountId != Me.Id)
+            _target = new VoiceTarget(true, Me.Id, ch.Id, ch.GuildId);
+        Voice = new VoiceState(ch, members, _selfMute, _selfDeaf) { AwaitingRoster = _awaitingRoster, Target = _target };
         VoiceChanged?.Invoke(Voice);
     }
 
@@ -806,6 +837,25 @@ public sealed class DiscordRpcClient : IDisposable
     }
 
     // ---------- команды управления голосом ----------
+
+    internal async Task<bool?> ControlAsync(VoiceTarget target, VoiceControl action)
+    {
+        if (!ReferenceEquals(target, _target) || _session is not { } session) return null;
+        CancellationToken ct;
+        try { ct = session.Token; }
+        catch (ObjectDisposedException) { return null; }
+        (string command, object args) = action.Name switch
+        {
+            "setMute" => ("SET_VOICE_SETTINGS", (object)new { mute = action.Value }),
+            "setDeaf" => ("SET_VOICE_SETTINGS", new { deaf = action.Value }),
+            "setVolume" => ("SET_USER_VOICE_SETTINGS", new { user_id = action.UserId, volume = action.Volume }),
+            "leave" => ("SELECT_VOICE_CHANNEL", new { channel_id = (string?)null }),
+            _ => throw new ArgumentOutOfRangeException(nameof(action))
+        };
+        var reply = await SendCommandAsync(command, args, ct, timeout: TimeSpan.FromSeconds(2),
+            target: target).ConfigureAwait(false);
+        return reply is { } response ? ReadString(response, "evt") != "ERROR" : null;
+    }
 
     public bool ToggleMute()
     {
@@ -852,7 +902,7 @@ public sealed class DiscordRpcClient : IDisposable
         try { ct = session.Token; }
         catch (ObjectDisposedException) { return false; }
         _ = QueryVoiceSettingsAsync(ct);
-        _ = QueryCurrentVoiceChannelAsync(ct);
+        _ = QueryCurrentVoiceChannelAsync(ct, Voice.AwaitingRoster ? Voice.Channel?.Id : null);
         return true;
     }
 

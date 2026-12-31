@@ -3,7 +3,9 @@ namespace DynamicIsland.Discord;
 internal static class VoiceSelection
 {
     internal static bool UseRpc(bool rpcConnected, VoiceState rpc, bool bridgeConnected, VoiceState bridge)
-        => rpcConnected && (rpc.Channel is not null || !bridgeConnected || bridge.Channel is null);
+        => rpcConnected && (rpc.Channel is not null || !bridgeConnected || bridge.Channel is null)
+           && !(bridgeConnected && rpc.AwaitingRoster && rpc.Target?.SameCall(bridge.Target) == true
+               && bridge.Members.Count > 0);
 
     internal static bool? MatchingBridgeAfk(VoiceChannel? selected, VoiceChannel? bridge)
         => selected is not null && bridge is not null &&

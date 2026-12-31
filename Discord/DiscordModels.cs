@@ -10,9 +10,40 @@ public sealed record VoiceMember(
     bool Stream, bool Video, bool Speaking,
     double? Volume, bool LocalMute);
 
+// Immutable per call, including reconnects to the same channel.
+internal sealed record VoiceTarget(bool Rpc, string AccountId, string ChannelId, string? GuildId)
+{
+    static long _generation;
+    internal long Generation { get; } = Interlocked.Increment(ref _generation);
+    internal bool SameCall(VoiceTarget? other) => other is not null && AccountId == other.AccountId &&
+        ChannelId == other.ChannelId && GuildId == other.GuildId;
+}
+
+internal sealed record VoiceControl(string Name, bool Value = false, string? UserId = null, int Volume = 0)
+{
+    internal string Capability => Name switch
+    {
+        "leave" => "channelActions",
+        "setVolume" => "volumeActions",
+        _ => "mediaActions"
+    };
+
+    internal bool Applied(VoiceState state) => Name switch
+    {
+        "setMute" => state.SelfMute == Value,
+        "setDeaf" => state.SelfDeaf == Value,
+        "setVolume" => state.Members.Any(m => m.Id == UserId && m.Volume == Volume),
+        "leave" => state.Channel is null,
+        _ => false
+    };
+}
+
+internal enum RpcAuthorization { Waiting, Authorizing, Retrying, Denied, Failed, Connected, Reset }
+
 public sealed record VoiceState(
     VoiceChannel? Channel, IReadOnlyList<VoiceMember> Members, bool SelfMute, bool SelfDeaf)
 {
+    internal VoiceTarget? Target { get; init; }
     // A channel selection arrives before its initial member list.
     internal bool AwaitingRoster { get; init; }
 }
@@ -29,6 +60,7 @@ public sealed record ChatMessage(
     IReadOnlyList<MessageAttachment> Attachments, int Stickers, int Embeds,
     string? Timestamp, bool WindowFocused, string? CurrentChannelId)
 {
+    public bool AllowAttachmentName { get; init; }
     /// <summary>Ссылка, которую открывает Discord и переходит в нужный канал.</summary>
     public string DeepLink => $"discord://-/channels/{GuildId ?? "@me"}/{ChannelId}";
 }

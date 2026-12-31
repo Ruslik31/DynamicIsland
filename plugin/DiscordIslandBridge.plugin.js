@@ -3,7 +3,7 @@
  * @author Ruslik31
  * @authorLink https://github.com/Ruslik31
  * @description Передаёт в Discord Island состояние голосового канала, кто говорит и уведомления о сообщениях. Работает только локально (127.0.0.1), токен аккаунта не используется.
- * @version 1.1.2
+ * @version 1.2.0
  * @source https://github.com/Ruslik31/DynamicIsland/blob/discord-island/plugin/DiscordIslandBridge.plugin.js
  * @website https://github.com/Ruslik31/DynamicIsland/releases/latest
  */
@@ -91,7 +91,8 @@ module.exports = class DiscordIslandBridge {
             volumeActions: safe(() => W.getByKeys("setLocalVolume")),
             channelActions: safe(() => W.getByKeys("selectVoiceChannel", "disconnect")),
         };
-        this.caps = {};
+        this.getStore = store;
+        this.caps = { scopedControls: true };
         for (const [k, v] of Object.entries(this.m)) this.caps[k] = !!v;
     }
 
@@ -178,6 +179,8 @@ module.exports = class DiscordIslandBridge {
         if (msg.t === "welcome") {
             this.authed = true;
             this.lastVoiceKey = "";
+            this.filtersAvailable = undefined;
+            this.reportFilters(this.hasFilters());
             this.sendSelf();
             this.sendVoice(true);
             return;
@@ -190,6 +193,11 @@ module.exports = class DiscordIslandBridge {
     onCommand(msg) {
         const ok = (extra) => this.send(Object.assign({ t: "ack", id: msg.id, ok: true }, extra));
         const fail = (why) => this.send({ t: "ack", id: msg.id, ok: false, error: why });
+        // Old islands send unscoped commands. New islands always specify both keys.
+        if (msg.accountId != null || msg.channelId != null) {
+            if (!msg.accountId || !msg.channelId || this.m.user?.getCurrentUser?.()?.id !== msg.accountId ||
+                this.m.selChannel?.getVoiceChannelId?.() !== msg.channelId) return fail("call changed");
+        }
         const { mediaActions: ma, volumeActions: va, media } = this.m;
         switch (msg.c) {
             case "toggleMute":
@@ -276,7 +284,8 @@ module.exports = class DiscordIslandBridge {
     sendSelf() {
         const me = this.m.user && this.m.user.getCurrentUser();
         if (!me) return;
-        this.send({ t: "self", user: { id: me.id, name: me.globalName || me.username, avatar: this.avatarOf(me) } });
+        const user = { id: me.id, name: me.globalName || me.username, avatar: this.avatarOf(me) };
+        if (this.send({ t: "self", user })) this.lastSelfId = user.id;
     }
 
     scheduleVoice() {
@@ -344,7 +353,13 @@ module.exports = class DiscordIslandBridge {
     }
 
     sendVoice(force) {
+        const actor = this.m.user?.getCurrentUser?.()?.id;
+        if (actor && actor !== this.lastSelfId) {
+            this.sendSelf();
+            this.lastVoiceKey = "";
+        }
         const snap = this.voiceSnapshot();
+        snap.accountId = actor || null;
         // ключ без поля speaking: речь идёт отдельными событиями
         const key = JSON.stringify(snap, (k, v) => (k === "speaking" ? undefined : v));
         if (!force && key === this.lastVoiceKey) return;
@@ -382,18 +397,46 @@ module.exports = class DiscordIslandBridge {
             .slice(0, MAX_TEXT);
     }
 
+    hasFilters() {
+        return typeof this.m.rel?.isBlocked === "function" && typeof this.m.ugs?.isChannelMuted === "function";
+    }
+
+    reportFilters(available) {
+        if (this.filtersAvailable !== available && this.send({ t: "filters", available }))
+            this.filtersAvailable = available;
+    }
+
+    messageMuted(author, guildId, channelId) {
+        try {
+            // Re-resolve stores after a client update or late module load.
+            if (this.getStore && (!this.hasFilters() || this.filtersAvailable === false)) {
+                this.m.rel = this.getStore("RelationshipStore") || this.m.rel;
+                this.m.ugs = this.getStore("UserGuildSettingsStore") || this.m.ugs;
+            }
+            const { rel, ugs } = this.m;
+            const blocked = rel?.isBlocked?.(author);
+            const channel = ugs?.isChannelMuted?.(guildId, channelId);
+            const server = guildId ? ugs?.isMuted?.(guildId) : false;
+            if ([blocked, channel, server].every(value => typeof value === "boolean")) {
+                this.reportFilters(true);
+                return blocked ? null : channel || server;
+            }
+        } catch { /* Without a reliable answer no message may be forwarded. */ }
+        this.reportFilters(false);
+        return null;
+    }
+
     onMessage(a) {
         const m = a.message;
         if (!m || a.optimistic || a.isPushNotification) return;
         if (!MESSAGE_TYPES.has(m.type || 0)) return;
         if (m.flags && (m.flags & 4096)) return; // @silent
 
-        const { user, channel, guild, member, rel, ugs } = this.m;
+        const { user, channel, guild, member } = this.m;
         const me = user && user.getCurrentUser();
         if (!me || !m.author || m.author.id === me.id) return;
         const ch = channel && channel.getChannel(a.channelId || m.channel_id);
         if (!ch) return;
-        try { if (rel && rel.isBlocked && rel.isBlocked(m.author.id)) return; } catch (e) { /* пусто */ }
 
         const isDM = ch.type === 1 || ch.type === 3;
         const guildId = ch.guild_id || null;
@@ -405,10 +448,8 @@ module.exports = class DiscordIslandBridge {
             role = !!(mm && Array.isArray(m.mention_roles) && m.mention_roles.some((r) => mm.roles.includes(r)));
         } catch (e) { /* пусто */ }
 
-        let muted = false;
-        try {
-            muted = !!(ugs && (isDM ? ugs.isChannelMuted(null, ch.id) : (ugs.isChannelMuted(guildId, ch.id) || ugs.isMuted(guildId))));
-        } catch (e) { /* пусто */ }
+        const muted = this.messageMuted(m.author.id, isDM ? null : guildId, ch.id);
+        if (muted === null) return;
 
         let reason = null;
         if (isDM) reason = "dm";
@@ -435,7 +476,9 @@ module.exports = class DiscordIslandBridge {
                 bot: !!m.author.bot,
             },
             text,
-            attachments: (m.attachments || []).slice(0, 8).map((x) => ({ name: x.filename, type: x.content_type || "" })),
+            allowAttachmentName: !!this.settings.includeText,
+            attachments: (m.attachments || []).slice(0, 8).map((x) => this.settings.includeText
+                ? { name: x.filename, type: x.content_type || "" } : { name: "", type: "" }),
             stickers: (m.sticker_items || []).length,
             embeds: (m.embeds || []).length,
             timestamp: m.timestamp,
@@ -503,7 +546,7 @@ module.exports = class DiscordIslandBridge {
                         { label: "Все сообщения со всех серверов", value: "all" },
                     ],
                 },
-                { type: "switch", id: "includeText", name: "Передавать текст сообщений", note: "Выключите, если остров показывается на трансляции.", value: this.settings.includeText },
+                { type: "switch", id: "includeText", name: "Передавать текст и названия файлов", note: "Выключите, если остров показывается на трансляции.", value: this.settings.includeText },
                 { type: "switch", id: "debug", name: "Отладка", note: "Присылает в остров названия внутренних событий Discord.", value: this.settings.debug },
             ],
             onChange: (a, b, c) => (c === undefined ? save(a, b) : save(b, c)),

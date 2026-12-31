@@ -1616,21 +1616,21 @@
                     <StackPanel x:Name="VoiceMembers" Margin="14,66,14,0" VerticalAlignment="Top"/>
                     <local:Puddle HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,10">
                         <StackPanel Orientation="Horizontal">
-                            <Button x:Name="VoiceMuteButton" Style="{StaticResource IconButton}" Width="48" Height="48" Click="VoiceMute_Click">
+                            <Button x:Name="VoiceMuteButton" Style="{StaticResource IconButton}" Width="48" Height="48" PreviewMouseLeftButtonDown="VoiceControlPressed" Click="VoiceMute_Click">
                                 <Grid Width="48" Height="48">
                                     <Ellipse x:Name="VoiceMuteDisc" Fill="#2EFFFFFF"/>
                                     <local:VoiceIcon x:Name="VoiceMuteIcon" Kind="Mic" Width="20" Height="20"
                                                      HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                 </Grid>
                             </Button>
-                            <Button Style="{StaticResource IconButton}" Width="48" Height="48" Margin="12,0" Click="VoiceDeafen_Click">
+                            <Button Style="{StaticResource IconButton}" Width="48" Height="48" Margin="12,0" PreviewMouseLeftButtonDown="VoiceControlPressed" Click="VoiceDeafen_Click">
                                 <Grid Width="48" Height="48">
                                     <Ellipse x:Name="VoiceDeafenDisc" Fill="#2EFFFFFF"/>
                                     <local:VoiceIcon x:Name="VoiceDeafenIcon" Kind="Headset" Width="20" Height="20"
                                                      HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                 </Grid>
                             </Button>
-                            <Button Style="{StaticResource IconButton}" Width="48" Height="48" local:Puddle.Tint="#FF453A" Click="VoiceLeave_Click">
+                            <Button Style="{StaticResource IconButton}" Width="48" Height="48" local:Puddle.Tint="#FF453A" PreviewMouseLeftButtonDown="VoiceControlPressed" Click="VoiceLeave_Click">
                                 <Grid Width="48" Height="48">
                                     <Ellipse Fill="{StaticResource Red}" Opacity="0.25"/>
                                     <Path Data="M1,1 L13,13 M13,1 L1,13" Stroke="{StaticResource Red}" StrokeThickness="2.4"
@@ -1675,6 +1675,11 @@
                             <TextBlock x:Name="DiscordStatus" FontSize="12.5" Foreground="{StaticResource Dim}" Margin="32,0,12,0"
                                        VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                         </Grid>
+                        <TextBlock x:Name="DiscordFiltersStatus" FontSize="12" Foreground="{StaticResource Dim}" Margin="12,0,12,4"
+                                   TextWrapping="Wrap" Visibility="Collapsed"/>
+                        <Button x:Name="DiscordAuthorizationButton" Style="{StaticResource RowButton}" Click="DiscordAuthorization_Click">
+                            <TextBlock x:Name="DiscordAuthorizationLabel" Text="Сбросить авторизацию RPC"/>
+                        </Button>
                         <Button Style="{StaticResource RowButton}" Click="DiscordVoiceRow_Click">
                             <Grid>
                                 <local:VoiceIcon Kind="Headset" Width="17" Height="17" Fill="{StaticResource Dim}"

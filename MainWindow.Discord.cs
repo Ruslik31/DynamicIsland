@@ -29,6 +29,8 @@ public partial class MainWindow
     string _compactKey = "";
     int _shownVoiceSeconds = -1;
     Action? _messageOpen;
+    VoiceTarget? _pressedCall;
+    readonly System.Windows.Threading.DispatcherTimer _voiceErrorTimer = new() { Interval = TimeSpan.FromSeconds(4) };
 
     bool ShowsVoice => Settings.DiscordEnabled && Settings.DiscordVoice && _discord.InCall;
 
@@ -37,6 +39,23 @@ public partial class MainWindow
         VoiceMuteDisc.Fill = _muteDisc;
         VoiceDeafenDisc.Fill = _deafenDisc;
         _discord.LinkChanged += OnDiscordLink;
+        _discord.StatusChanged += SyncDiscordTexts;
+        _discord.ControlFailed += error =>
+        {
+            if (_view != View.VoiceBig)
+            {
+                Notify(Glyph.Cross, _red, "Discord", error);
+                return;
+            }
+            VoiceGuildName.Text = error;
+            _voiceErrorTimer.Stop();
+            _voiceErrorTimer.Start();
+        };
+        _voiceErrorTimer.Tick += (_, _) =>
+        {
+            _voiceErrorTimer.Stop();
+            VoiceGuildName.Text = _discord.Voice.Channel?.GuildName ?? "Личный звонок";
+        };
         _discord.ProfileChanged += SyncDiscordBassAvatar;
         _discord.VoiceChanged += OnDiscordVoice;
         _discord.SpeakingChanged += OnDiscordSpeaking;
@@ -88,8 +107,20 @@ public partial class MainWindow
 
     bool? _linkNotified;
 
+    bool CanRetryAuthorization => _discord.Authorization is RpcAuthorization.Denied or RpcAuthorization.Failed or RpcAuthorization.Reset;
+
+    void DiscordAuthorization_Click(object sender, RoutedEventArgs e)
+    {
+        if (CanRetryAuthorization) _discord.RetryAuthorization();
+        else if (!_discord.ResetAuthorization()) DiscordStatus.Text = "Не удалось удалить токен RPC";
+    }
+
     void SyncDiscordTexts()
     {
+        DiscordAuthorizationLabel.Text = CanRetryAuthorization ? "Повторить подключение RPC" : "Сбросить авторизацию RPC";
+        DiscordAuthorizationButton.IsEnabled = !CanRetryAuthorization || _discord.Started;
+        DiscordFiltersStatus.SetVisible(!_discord.FiltersAvailable);
+        DiscordFiltersStatus.Text = "Уведомления скрыты. Фильтры Discord недоступны.";
         if (!Settings.DiscordEnabled)
         {
             MenuDiscord.Text = "выкл";
@@ -102,6 +133,20 @@ public partial class MainWindow
         MenuDiscord.Text = _discord.InCall ? "в звонке" : linked ? "подключён" : "ждёт Discord";
         DiscordDot.Fill = linked ? _green : (Brush)FindResource("Faint");
         SyncPluginRow();
+        string? auth = _discord.Authorization switch
+        {
+            RpcAuthorization.Authorizing => "Подтвердите доступ в Discord",
+            RpcAuthorization.Retrying => "Повторяю авторизацию RPC",
+            RpcAuthorization.Denied => "Доступ RPC не разрешён",
+            RpcAuthorization.Failed => "Ошибка авторизации RPC",
+            RpcAuthorization.Reset => "Авторизация RPC сброшена",
+            _ => null
+        };
+        if (auth != null)
+        {
+            DiscordStatus.Text = auth;
+            return;
+        }
         if (!Settings.DiscordUsePlugin)
         {
             DiscordStatus.Text = _discord.IsRpcConnected ? "Только RPC · плагин выключен" : "Только RPC · жду Discord";
@@ -281,7 +326,7 @@ public partial class MainWindow
         string channelName = channel?.Name is { Length: > 0 } name ? name : "Звонок";
         VoiceChannelName.Text = IsAfkChannel(channel) && !channelName.Equals("AFK", StringComparison.OrdinalIgnoreCase)
             ? channelName + " · AFK" : channelName;
-        VoiceGuildName.Text = channel?.GuildName ?? "Личный звонок";
+        if (!_voiceErrorTimer.IsEnabled) VoiceGuildName.Text = channel?.GuildName ?? "Личный звонок";
 
         VoiceMembers.Children.Clear();
         _bigAvatars.Clear();
@@ -437,16 +482,22 @@ public partial class MainWindow
         return false;
     }
 
-    void VoiceMute_Click(object sender, RoutedEventArgs e) => _discord.ToggleMute();
+    void VoiceControlPressed(object sender, System.Windows.Input.MouseButtonEventArgs e) =>
+        _pressedCall = _discord.Voice.Target;
 
-    void VoiceDeafen_Click(object sender, RoutedEventArgs e) => _discord.ToggleDeafen();
-
-    void VoiceLeave_Click(object sender, RoutedEventArgs e)
+    VoiceTarget? TakePressedCall()
     {
-        _discord.Leave();
-        SelectPanel(Panel.None);
-        UpdateView();
+        var call = _pressedCall;
+        _pressedCall = null;
+        return call;
     }
+
+    void VoiceMute_Click(object sender, RoutedEventArgs e) => _discord.ToggleMute(TakePressedCall());
+
+    void VoiceDeafen_Click(object sender, RoutedEventArgs e) => _discord.ToggleDeafen(TakePressedCall());
+
+    // OnDiscordVoice closes the panel once Discord confirms that the call has ended.
+    void VoiceLeave_Click(object sender, RoutedEventArgs e) => _discord.Leave(TakePressedCall());
 
     // ---------- сообщения ----------
 
@@ -487,13 +538,14 @@ public partial class MainWindow
         return message.GuildName is { Length: > 0 } guild ? (channel.Length > 0 ? channel + " · " : "") + guild : channel;
     }
 
-    static string Describe(ChatMessage message)
+    internal static string Describe(ChatMessage message)
     {
         if (message.Text.Trim().Length > 0) return message.Text.Trim();
         if (message.Attachments.Count > 0)
         {
             string first = message.Attachments[0].Name;
-            return message.Attachments.Count > 1 ? $"Вложения: {message.Attachments.Count}" : "Вложение: " + first;
+            if (message.Attachments.Count > 1) return $"Вложения: {message.Attachments.Count}";
+            return message.AllowAttachmentName && !string.IsNullOrWhiteSpace(first) ? "Вложение: " + first : "Вложение";
         }
         if (message.Stickers > 0) return "Стикер";
         return message.Embeds > 0 ? "Ссылка" : "Сообщение";

@@ -9,7 +9,7 @@ namespace DynamicIsland;
 /// классический локальный WebSocket-мост для BetterDiscord / Vesktop.
 /// Все события передаются в поток интерфейса (Dispatcher).
 /// </summary>
-sealed class DiscordService : IDisposable
+sealed partial class DiscordService : IDisposable
 {
     static readonly VoiceState NoCall = new(null, [], false, false);
 
@@ -47,6 +47,16 @@ sealed class DiscordService : IDisposable
             if (ReferenceEquals(_bridge, bridge) && Started) action();
         });
 
+        bridge.AckReceived += frame =>
+        {
+            if (frame["id"]?.GetValue<string>() is { } id && frame["ok"]?.GetValue<bool>() is bool ok)
+                PostCurrent(() => OnBridgeResult(id, ok));
+        };
+        bridge.FiltersChanged += available => PostCurrent(() =>
+        {
+            FiltersAvailable = available;
+            StatusChanged?.Invoke();
+        });
         bridge.Connected += hello => PostCurrent(() => OnBridgeLinked(hello));
         bridge.Disconnected += () => PostCurrent(OnBridgeUnlinked);
         bridge.SelfChanged += user => PostCurrent(() => { _bridgeUser = user; if (!_rpc.IsConnected) Me = user; });
@@ -65,6 +75,7 @@ sealed class DiscordService : IDisposable
             if (ReferenceEquals(_rpc, rpc) && Started) action();
         });
 
+        rpc.AuthorizationChanged += () => PostCurrent(() => StatusChanged?.Invoke());
         rpc.Connected += user => PostCurrent(() => OnRpcLinked(user));
         rpc.Disconnected += () => PostCurrent(OnRpcUnlinked);
         rpc.SelfChanged += user => PostCurrent(() => { if (rpc.IsConnected) Me = user; });
@@ -132,6 +143,8 @@ sealed class DiscordService : IDisposable
     {
         CancelDemo();
         Started = false;
+        _controls.Clear();
+        FiltersAvailable = true;
         var oldRpc = _rpc;
         _rpc = CreateRpcClient();
         oldRpc.Dispose();
@@ -155,7 +168,7 @@ sealed class DiscordService : IDisposable
         _demo = false;
         Started = true;
 
-        try { _rpc.Start(); }
+        try { if (!_authorizationReset) _rpc.Start(); }
         catch (Exception ex) { App.Log(ex); }
 
         SetBridgeEnabled(usePlugin);
@@ -239,25 +252,36 @@ sealed class DiscordService : IDisposable
         _demo = false;
     }
 
-    public void ToggleMute()
+    bool _authorizationReset;
+    internal RpcAuthorization Authorization => _authorizationReset ? RpcAuthorization.Reset : _rpc.Authorization;
+    internal bool FiltersAvailable { get; private set; } = true;
+    internal event Action? StatusChanged;
+
+    internal bool ResetAuthorization()
     {
-        if (!_bridge.ToggleMute() && _rpc.IsConnected) _rpc.ToggleMute();
+        if (_demo) return false;
+        RetireRpc();
+        _authorizationReset = true;
+        bool cleared = _rpc.ClearAuthorization();
+        StatusChanged?.Invoke();
+        return cleared;
     }
 
-    public void ToggleDeafen()
+    internal void RetryAuthorization()
     {
-        if (!_bridge.ToggleDeafen() && _rpc.IsConnected) _rpc.ToggleDeafen();
+        if (_demo || !Started) return;
+        RetireRpc();
+        _authorizationReset = false;
+        _rpc.Start();
+        StatusChanged?.Invoke();
     }
 
-    public void Leave()
+    private void RetireRpc()
     {
-        if (!_bridge.Leave() && _rpc.IsConnected) _rpc.Leave();
-    }
-
-    public void SetUserVolume(string userId, int percent)
-    {
-        int clamped = Math.Clamp(percent, 0, 200);
-        if (!_bridge.SetUserVolume(userId, clamped) && _rpc.IsConnected) _rpc.SetUserVolume(userId, clamped);
+        var old = _rpc;
+        _rpc = CreateRpcClient();
+        old.Dispose();
+        OnRpcUnlinked();
     }
 
     public void Refresh()
@@ -279,7 +303,7 @@ sealed class DiscordService : IDisposable
 
     void OnRpcLinked(DiscordUser user)
     {
-        Me = user;
+        if (Voice.Target?.Rpc != false) Me = user;
         DiscordVersion = "Native";
         LinkChanged?.Invoke();
     }
@@ -305,6 +329,7 @@ sealed class DiscordService : IDisposable
         _bridgeVoice = NoCall;
         _bridgeUser = null;
         if (!_rpc.IsConnected) Me = null;
+        FiltersAvailable = hello.Caps.GetValueOrDefault("rel", true) && hello.Caps.GetValueOrDefault("ugs", true);
         PluginVersion = hello.Plugin;
         _bridgeVersion = hello.Discord;
         DiscordVersion = _rpc.IsConnected ? "Native" : _bridgeVersion ?? "";
@@ -317,6 +342,7 @@ sealed class DiscordService : IDisposable
         _bridgeVoice = NoCall;
         _bridgeUser = null;
         _bridgeVersion = null;
+        FiltersAvailable = true;
         PluginVersion = "";
         if (!_rpc.IsConnected) Me = null;
         DiscordVersion = _rpc.IsConnected ? "Native" : "";
@@ -333,7 +359,7 @@ sealed class DiscordService : IDisposable
     {
         bool? previousAfk = VoiceSelection.MatchingBridgeAfk(_rpcVoice.Channel, _bridgeVoice.Channel);
         _bridgeVoice = state;
-        if (!_rpc.IsConnected || _rpcVoice.Channel is null
+        if (!_rpc.IsConnected || _rpcVoice.Channel is null || _rpcVoice.AwaitingRoster
             || previousAfk != VoiceSelection.MatchingBridgeAfk(_rpcVoice.Channel, state.Channel))
         {
             ApplyEffectiveVoice();
@@ -346,6 +372,9 @@ sealed class DiscordService : IDisposable
     {
         VoiceState target = VoiceSelection.Select(_rpc.IsConnected, _rpcVoice, _bridge.IsConnected, _bridgeVoice);
 
+        if (target.Target is { } current)
+            Me = current.Rpc ? _rpc.Me : _bridgeUser;
+        else Me = _rpc.IsConnected ? _rpc.Me : _bridgeUser;
         VoiceState was = Voice;
         bool sameChannel = was.Channel is { } oldChannel && target.Channel is { } newChannel && oldChannel.Id == newChannel.Id && oldChannel.GuildId == newChannel.GuildId;
         if (target.Channel is null) JoinedAt = default;
@@ -357,6 +386,7 @@ sealed class DiscordService : IDisposable
             if (member.Speaking) _speaking.Add(member.Id);
         }
         Voice = target;
+        ReconcileControls();
 
         if (sameChannel && !was.AwaitingRoster && !target.AwaitingRoster)
         {
@@ -386,6 +416,7 @@ sealed class DiscordService : IDisposable
     {
         CancelDemo();
         Started = false;
+        _controls.Clear();
         _bridge.Dispose();
         _rpc.Dispose();
     }

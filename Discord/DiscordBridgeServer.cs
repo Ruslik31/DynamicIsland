@@ -43,12 +43,17 @@ public sealed class DiscordBridgeServer : IDisposable
     {
         public required WebSocket Socket { get; init; }
         public required CancellationToken StopToken { get; init; }
+        public string? AccountId;
+        public VoiceTarget? Target;
+        public IReadOnlyDictionary<string, bool>? Caps;
         public readonly SemaphoreSlim SendLock = new(1, 1);
     }
 
     public int Port { get; private set; }
     public bool IsConnected { get { lock (_gate) return _active is not null; } }
 
+    internal VoiceTarget? Target { get { lock (_gate) return _active?.Target; } }
+    internal event Action<bool>? FiltersChanged;
     public event Action<HelloInfo>? Connected;
     public event Action? Disconnected;
     public event Action<DiscordUser>? SelfChanged;
@@ -127,6 +132,27 @@ public sealed class DiscordBridgeServer : IDisposable
     public bool RequestSnapshot() => Command("snapshot");
     public bool Sniff(bool on, string? pattern = null) => Command("sniff", ("on", on), ("pattern", pattern));
 
+    internal bool Supports(VoiceTarget call, VoiceControl action)
+    {
+        lock (_gate)
+            return _active is { Caps: { } caps } connection && ReferenceEquals(connection.Target, call)
+                && caps.GetValueOrDefault("scopedControls") && caps.GetValueOrDefault(action.Capability)
+                && (action.Capability != "mediaActions" || caps.GetValueOrDefault("media"));
+    }
+
+    internal bool Control(VoiceTarget call, VoiceControl action, string id)
+    {
+        lock (_gate)
+        {
+            if (!Supports(call, action)) return false;
+            var frame = JsonSerializer.Serialize(new
+            {
+                c = action.Name, id, call.AccountId, call.ChannelId, action.Value, action.UserId, action.Volume
+            }, Json);
+            return Send(frame, call);
+        }
+    }
+
     private bool Command(string name, params (string Key, object? Value)[] args)
     {
         var obj = new JsonObject { ["c"] = name, ["id"] = Guid.NewGuid().ToString("N")[..8] };
@@ -134,22 +160,23 @@ public sealed class DiscordBridgeServer : IDisposable
         return Send(obj.ToJsonString());
     }
 
-    private bool Send(string json)
+    private bool Send(string json, VoiceTarget? target = null)
     {
         Connection? c;
         lock (_gate) c = _active;
         if (c is null || c.Socket.State != WebSocketState.Open) return false;
-        _ = SendAsync(c, json);
+        _ = SendAsync(c, json, target);
         return true;
     }
 
-    private async Task SendAsync(Connection c, string json)
+    private async Task SendAsync(Connection c, string json, VoiceTarget? target = null)
     {
         try
         {
             await c.SendLock.WaitAsync(c.StopToken);
             try
             {
+                if (target is not null && !ReferenceEquals(Target, target)) return;
                 await c.Socket.SendAsync(Encoding.UTF8.GetBytes(json), WebSocketMessageType.Text, true, c.StopToken);
             }
             finally { c.SendLock.Release(); }
@@ -226,7 +253,7 @@ public sealed class DiscordBridgeServer : IDisposable
                 lock (_gate)
                 {
                     if (!ReferenceEquals(_run, run) || !ReferenceEquals(_active, conn)) return;
-                    Handle(text);
+                    Handle(text, conn);
                 }
             }
         }
@@ -263,6 +290,7 @@ public sealed class DiscordBridgeServer : IDisposable
             {
                 if (!ReferenceEquals(_run, run)) return false;
                 var old = _active;
+                conn.Caps = caps;
                 _active = conn;
                 try { old?.Socket.Abort(); } catch { /* уже закрыт */ }
                 _ = SendAsync(conn, "{\"t\":\"welcome\"}");
@@ -273,7 +301,7 @@ public sealed class DiscordBridgeServer : IDisposable
         catch { return false; }
     }
 
-    private void Handle(string text)
+    private void Handle(string text, Connection conn)
     {
         JsonNode? node;
         try { node = JsonNode.Parse(text); } catch { return; }
@@ -284,13 +312,25 @@ public sealed class DiscordBridgeServer : IDisposable
             {
                 case "self":
                     if (node["user"].Deserialize<DiscordUser>(Json) is { Id.Length: > 0, Name: not null } user)
+                    {
+                        if (conn.AccountId != user.Id) conn.Target = null;
+                        conn.AccountId = user.Id;
                         SelfChanged?.Invoke(user);
+                    }
                     break;
                 case "voice":
                     if (node.Deserialize<VoiceState>(Json) is { Members: not null } state &&
                         (state.Channel is null or { Id.Length: > 0, Name: not null }) &&
                         state.Members.All(m => m is { Id.Length: > 0, Name: not null }))
-                        VoiceChanged?.Invoke(state);
+                    {
+                        if (state.Channel is not { } ch || conn.AccountId is not { } actor ||
+                            (node.AsObject().ContainsKey("accountId") && node["accountId"]?.GetValue<string>() != actor) ||
+                            state.Members.Any(m => m.Self && m.Id != actor))
+                            conn.Target = null;
+                        else if (conn.Target is not { } old || old.ChannelId != ch.Id || old.GuildId != ch.GuildId)
+                            conn.Target = new VoiceTarget(false, actor, ch.Id, ch.GuildId);
+                        VoiceChanged?.Invoke(state with { Target = conn.Target });
+                    }
                     break;
                 case "speaking": SpeakingChanged?.Invoke(node["userId"]!.GetValue<string>(), node["speaking"]!.GetValue<bool>()); break;
                 case "message":
@@ -299,6 +339,7 @@ public sealed class DiscordBridgeServer : IDisposable
                           Attachments: not null } message && message.Attachments.All(a => a is not null))
                         MessageReceived?.Invoke(message);
                     break;
+                case "filters": FiltersChanged?.Invoke(node["available"]!.GetValue<bool>()); break;
                 case "dbg": DebugReceived?.Invoke(node); break;
                 case "ack": AckReceived?.Invoke(node); break;
             }
