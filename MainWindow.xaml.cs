@@ -61,7 +61,7 @@ public partial class MainWindow : Window
         [View.Place] = new(320, 200, 34),
         [View.Qr] = new(320, 104, 34),
         [View.Update] = new(320, 150, 34),
-        [View.Lyrics] = new(352, 312, 34),
+        [View.Lyrics] = new(352, 396, 34),
         [View.Loading] = new(118, 34, 17),
         [View.Voice] = new(64, 34, 17),
         [View.VoiceBig] = new(360, 170, 38),
@@ -228,6 +228,7 @@ public partial class MainWindow : Window
 
         _media = new MediaService(Dispatcher);
         _media.Changed += OnMediaChanged;
+        _media.SeekRejected += OnSeekRejected;
         _discord = new DiscordService(Dispatcher);
         PrepareDiscord();
         _lyrics.Changed += OnLyricsChanged;
@@ -556,6 +557,7 @@ public partial class MainWindow : Window
         long now = _clock.ElapsedMilliseconds;
         if (_bassShown.Target > 0) TickBass(now / 1000d);
         if (_discordBass != null) TickDiscordBass(now / 1000d);
+        SyncGameProgress();
         if (App.Preview)
         {
             if (now >= _nextClock)

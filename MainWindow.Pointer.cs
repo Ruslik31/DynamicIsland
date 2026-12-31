@@ -308,9 +308,19 @@ public partial class MainWindow
         else if (_view == View.Shelf && ShelfOverflow > 0) ScrollShelf(-step);
         else if (_view == View.Update && UpdateNotesOverflow > 0) ScrollUpdateNotes(-step);
         else if (_view == View.VoiceBig && AdjustMemberVolume(step)) { }
-        else if (_view == View.MediaBig && Settings.AppVolume && _audio.AdjustAppVolume(_media.Source, step * WheelVolumeStep, out float level))
-            ShowPlayerVolume(level, false, true);
-        else if (IsVolumeAtLimit(up)) OvershootVolume(up);
-        else _audio.AdjustVolume(step * WheelVolumeStep);
+        else AdjustWheelVolume(step, _audio);
+    }
+
+    internal void AdjustWheelVolume(int step, IWheelAudio audio)
+    {
+        if (_view == View.MediaBig && Settings.AppVolume)
+        {
+            var result = audio.AdjustAppVolume(_media.Source, step * WheelVolumeStep, out float level);
+            if (result == AppVolumeResult.Applied) ShowPlayerVolume(level, false, true);
+            else ShowPlayerAlert(result == AppVolumeResult.Unavailable ? "Нет звука на этом выходе" : "Громкость не изменилась");
+            return;
+        }
+        if (IsVolumeAtLimit(step > 0)) OvershootVolume(step > 0);
+        else audio.AdjustVolume(step * WheelVolumeStep);
     }
 }

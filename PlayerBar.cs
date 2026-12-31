@@ -78,11 +78,11 @@ sealed class PlayerBar
             if (!ScreenToClient(_window, ref at)) return false;
 
             IntPtr where = (at.Y << 16) | (at.X & 0xFFFF);
-            PostMessage(_window, WM_MOUSEMOVE, IntPtr.Zero, where);
-            PostMessage(_window, WM_LBUTTONDOWN, MK_LBUTTON, where);
-            PostMessage(_window, WM_LBUTTONUP, IntPtr.Zero, where);
+            if (!PostMessage(_window, WM_MOUSEMOVE, IntPtr.Zero, where) ||
+                !PostMessage(_window, WM_LBUTTONDOWN, MK_LBUTTON, where)) return false;
+            bool released = PostMessage(_window, WM_LBUTTONUP, IntPtr.Zero, where);
             PostMessage(_window, WM_MOUSELEAVE, IntPtr.Zero, IntPtr.Zero);
-            return true;
+            return released;
         }
         catch
         {

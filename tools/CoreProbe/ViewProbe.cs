@@ -130,6 +130,13 @@ static class ViewProbe
                     app.Shutdown();
                     return;
                 }
+                if (Environment.GetCommandLineArgs().Contains("--player-policies"))
+                {
+                    await PlayerPolicyProbe.Run(window, voice.GetType());
+                    finished = true;
+                    app.Shutdown();
+                    return;
+                }
                 if (Environment.GetCommandLineArgs().Contains("--outside"))
                 {
                     await Task.Delay(750);

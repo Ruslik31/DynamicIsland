@@ -3,7 +3,15 @@ using System.Runtime.InteropServices;
 
 namespace DynamicIsland;
 
-sealed class AudioService : IDisposable
+enum AppVolumeResult { Unavailable, Failed, Applied }
+
+interface IWheelAudio
+{
+    AppVolumeResult AdjustAppVolume(string appId, float delta, out float level);
+    void AdjustVolume(float delta);
+}
+
+sealed class AudioService : IDisposable, IWheelAudio
 {
     const uint HeadphonesFormFactor = 3, HeadsetFormFactor = 5;
     const int SessionExpired = 2;
@@ -67,10 +75,12 @@ sealed class AudioService : IDisposable
         _volume.SetMasterVolumeLevelScalar(Math.Clamp(level + delta, 0f, 1f), ref context);
     }
 
-    public bool AdjustAppVolume(string appId, float delta, out float level)
+    public AppVolumeResult AdjustAppVolume(string appId, float delta, out float level)
     {
         level = 0;
+        if (appId.Length == 0) return AppVolumeResult.Unavailable;
         bool found = false;
+        bool failed = false;
         try
         {
             foreach (object session in Sessions())
@@ -81,20 +91,21 @@ sealed class AudioService : IDisposable
 
                 if (!found)
                 {
-                    if (volume.GetMasterVolume(out level) != 0) continue;
+                    if (volume.GetMasterVolume(out level) != 0) { failed = true; continue; }
                     level = Math.Clamp(level + delta, 0f, 1f);
                     found = true;
                 }
                 Guid context = Guid.Empty;
-                volume.SetMasterVolume(level, ref context);
-                if (delta > 0) volume.SetMute(false, ref context);
+                if (volume.SetMasterVolume(level, ref context) != 0) { failed = true; continue; }
+                if (delta > 0 && volume.SetMute(false, ref context) != 0) failed = true;
             }
         }
         catch (Exception ex)
         {
             App.Log(ex);
+            return AppVolumeResult.Failed;
         }
-        return found;
+        return failed ? AppVolumeResult.Failed : found ? AppVolumeResult.Applied : AppVolumeResult.Unavailable;
     }
 
     internal sealed record Channel(uint? ProcessId, string Name, int Percent, bool Muted);

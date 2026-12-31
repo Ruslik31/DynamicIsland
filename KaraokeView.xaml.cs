@@ -28,7 +28,7 @@ public partial class KaraokeView : UserControl
     TimeSpan _start, _length;
     LyricsService.Line[] _lines = [];
     int _current = -1;
-    long _manualUntil;
+    long _manualUntil, _rejectedUntil;
     bool _canSeek, _effects;
     public event Action? Back;
     public event Action<TimeSpan>? Seek;
@@ -75,6 +75,7 @@ public partial class KaraokeView : UserControl
             ResetWave();
             Rows.Children.Clear();
             _manualUntil = 0;
+            _rejectedUntil = 0;
             _snapScroll = true;
             _offset.Snap(0);
             PlaceRows();
@@ -107,7 +108,8 @@ public partial class KaraokeView : UserControl
             if (_manualUntil == 0 && IsVisible) FollowCurrent(wave: true);
         }
         if (_manualUntil > 0 && Environment.TickCount64 >= _manualUntil) FollowCurrent();
-        Hint.Text = _manualUntil > 0 ? "Вернуться к текущей строке"
+        Hint.Text = Environment.TickCount64 < _rejectedUntil ? "Плеер отклонил перемотку"
+            : _manualUntil > 0 ? "Вернуться к текущей строке"
             : !_canSeek ? "Перемотка недоступна" : "Нажмите на строку для перехода";
         Follow.SetVisible(lines.Length > 0);
         if (current < 0) return;
@@ -249,9 +251,16 @@ public partial class KaraokeView : UserControl
         _loop.Start();
     }
 
+    internal void ReportRejectedSeek()
+    {
+        _rejectedUntil = Environment.TickCount64 + 2200;
+        Hint.Text = "Плеер отклонил перемотку";
+    }
+
     void Line_Click(object sender, RoutedEventArgs e)
     {
         if (!_canSeek) return;
+        _rejectedUntil = 0;
         _manualUntil = 0;
         if (Rows.Children.IndexOf((Button)sender) == _current) FollowCurrent();
         Seek?.Invoke((TimeSpan)((Button)sender).Tag);

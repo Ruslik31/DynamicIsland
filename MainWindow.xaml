@@ -714,13 +714,16 @@
                         <local:ActivitiesView Width="340" Height="172" HorizontalAlignment="Center" VerticalAlignment="Top"/>
                     </DataTemplate>
                     <DataTemplate x:Key="LazyLyrics">
-                        <Grid x:Name="LyricsPage" Width="352" Height="312" HorizontalAlignment="Center" VerticalAlignment="Top">
+                        <Grid x:Name="LyricsPage" Width="352" Height="396" HorizontalAlignment="Center" VerticalAlignment="Top">
                             <local:RowList Margin="10,8,10,0">
                                 <Button Style="{StaticResource BackButton}" Content="ТЕКСТ ПЕСЕН" Click="LyricsBack_Click"/>
+                                <TextBlock x:Name="LyricsPrivacy" Margin="12,3,12,6" FontSize="12" LineHeight="15"
+                                           Foreground="{StaticResource Dim}" TextWrapping="Wrap"
+                                           Text="При поиске выбранные каталоги получают название и исполнителя из Windows, в том числе для видео. Для Paxsenix поиск идёт через Apple, а сам Paxsenix получает ID трека."/>
                                 <Button Style="{StaticResource RowButton}" Click="Lyrics_Click">
                                     <Grid>
                                         <local:Icon Style="{StaticResource RowIcon}" Kind="Quote"/>
-                                        <TextBlock Style="{StaticResource RowLabel}" Text="Показывать текст"/>
+                                        <TextBlock Style="{StaticResource RowLabel}" Text="Искать текст онлайн"/>
                                         <local:Toggle x:Name="LyricsSwitch" Style="{StaticResource RowSwitch}"/>
                                     </Grid>
                                 </Button>
@@ -745,14 +748,15 @@
                                         <local:Segments x:Name="PointerLyricSegments" Style="{StaticResource RowSegments}" Labels="Выкл|Столбик|Строка"/>
                                     </Grid>
                                 </Button>
-                                <TextBlock Style="{StaticResource Caption}" Text="ИСТОЧНИКИ" Margin="12,10,0,4"/>
+                                <TextBlock Style="{StaticResource Caption}" Text="КАТАЛОГИ ДЛЯ ПОИСКА" Margin="12,10,0,4"/>
                                 <UniformGrid x:Name="SourceChips" Columns="3" Margin="9,0">
                                     <ToggleButton Style="{StaticResource SourceChip}" Content="LRCLIB" Click="Source_Click"/>
                                     <ToggleButton Style="{StaticResource SourceChip}" Content="Deezer" Click="Source_Click"/>
                                     <ToggleButton Style="{StaticResource SourceChip}" Content="NetEase" Click="Source_Click"/>
                                     <ToggleButton Style="{StaticResource SourceChip}" Content="QQ Music" Click="Source_Click"/>
                                     <ToggleButton Style="{StaticResource SourceChip}" Content="Kugou" Click="Source_Click"/>
-                                    <ToggleButton Style="{StaticResource SourceChip}" Click="Source_Click">
+                                    <ToggleButton Style="{StaticResource SourceChip}" Click="Source_Click"
+                                                  ToolTip="Название и исполнитель передаются в Apple iTunes. Paxsenix получает ID найденного трека.">
                                         <StackPanel Orientation="Horizontal">
                                             <TextBlock Text="Paxsenix"/>
                                             <TextBlock Text="β" FontWeight="Bold" Foreground="{StaticResource Orange}" Margin="4,0,0,0"/>
@@ -1339,8 +1343,11 @@
                     <Grid Height="64" Margin="20,20,22,0" VerticalAlignment="Top">
                         <StackPanel Margin="78,0,52,0" VerticalAlignment="Center">
                             <TextBlock x:Name="TitleBig" FontSize="16" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-                            <TextBlock x:Name="ArtistBig" FontSize="13" Foreground="{StaticResource Dim}" Margin="0,2,0,0"
-                                       TextTrimming="CharacterEllipsis"/>
+                            <Grid Margin="0,2,0,0">
+                                <TextBlock x:Name="ArtistBig" FontSize="13" Foreground="{StaticResource Dim}" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock x:Name="PlayerAlert" FontSize="12" Foreground="{StaticResource Orange}" Opacity="0"
+                                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis" IsHitTestVisible="False"/>
+                            </Grid>
                         </StackPanel>
                     </Grid>
 

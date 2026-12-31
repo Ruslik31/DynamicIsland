@@ -123,9 +123,28 @@ public partial class MainWindow
         VolStretch.ScaleY = 1 - push / VolumeOvershoot * VolumeOvershootSquash;
     }
 
+    void ShowPlayerAlert(string? text)
+    {
+        PlayerAlert.Text = text ?? "";
+        PlayerAlert.BeginAnimation(OpacityProperty, text == null ? null : AlertFade(1, 0));
+        ArtistBig.BeginAnimation(OpacityProperty, text == null ? null : AlertFade(0, 1));
+
+        static DoubleAnimationUsingKeyFrames AlertFade(double from, double to) => new()
+        {
+            FillBehavior = FillBehavior.Stop,
+            KeyFrames =
+            {
+                new DiscreteDoubleKeyFrame(from, KeyTime.FromTimeSpan(TimeSpan.Zero)),
+                new DiscreteDoubleKeyFrame(from, KeyTime.FromTimeSpan(TimeSpan.FromSeconds(2))),
+                new LinearDoubleKeyFrame(to, KeyTime.FromTimeSpan(TimeSpan.FromSeconds(2.2))),
+            }
+        };
+    }
+
     void ShowPlayerVolume(float level, bool muted, bool app)
     {
         if (_view != View.MediaBig) return;
+        if (PlayerAlert.Text.Length > 0) ShowPlayerAlert(null);
         PlayerVolumeIcon.Kind = app ? Glyph.Note : VolIcon.Kind;
         PlayerVolumeIcon.Fill = PlayerVolumeText.Foreground = app ? _accentBrush : _dim;
         PlayerVolumeText.Text = VolumeLabel(level, muted);

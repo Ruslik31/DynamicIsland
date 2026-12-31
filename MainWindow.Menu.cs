@@ -147,7 +147,7 @@ public partial class MainWindow
 
     void SyncSettingsSwitches(bool animate)
     {
-        LyricsState.Text = Settings.Lyrics ? "Вкл" : "Выкл";
+        LyricsState.Text = Settings.Lyrics ? "Вкл" : Settings.LyricsNeedReview ? "Подтвердить" : "Выкл";
         RimSwitch.Set(Settings.Rim, animate);
         AppVolumeSwitch.Set(Settings.AppVolume, animate);
         MusicSwitch.Set(Settings.Music, animate);

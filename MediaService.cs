@@ -36,7 +36,7 @@ sealed class MediaService : IDisposable
     double _rate = 1;
     Status _status;
 
-    bool _noTimeline;
+    bool _noTimeline, _positionEnabled;
     bool _barSearched;
     bool _barFound;
     string _barText = "", _barTitle = "", _barArtist = "";
@@ -49,6 +49,7 @@ sealed class MediaService : IDisposable
     public MediaService(Dispatcher ui) => _ui = ui;
 
     public event Action? Changed;
+    public event Action? SeekRejected;
 
     public string Title => _title.Length > 0 ? _title : _barTitle;
     public string Artist => _title.Length > 0 ? _artist : _barArtist;
@@ -68,7 +69,7 @@ sealed class MediaService : IDisposable
     }
     public TimeSpan Duration => _duration;
     public bool HasBarPosition => _noTimeline && _barFound;
-    public bool Seekable => _noTimeline ? _barFound : _duration.TotalSeconds >= 1;
+    public bool Seekable => _noTimeline ? _barFound : _positionEnabled && _duration.TotalSeconds >= 1;
 
     public double Progress => _duration.TotalSeconds >= 1 ? Math.Clamp(Position / _duration, 0, 1)
         : HasBarPosition && _barPercent > 0 ? _barPercent / 100.0 : 0;
@@ -177,7 +178,7 @@ sealed class MediaService : IDisposable
     public async void Seek(double fraction)
     {
         Session? session = _session;
-        if (session == null || !double.IsFinite(fraction)) return;
+        if (session == null || !double.IsFinite(fraction) || !Seekable) return;
         int seek = ++_seekVersion;
         if (_noTimeline)
         {
@@ -187,7 +188,9 @@ sealed class MediaService : IDisposable
             {
                 if (seek != _seekVersion || !_barFound || !_noTimeline) return;
                 var bar = _bar;
-                if (!await Task.Run(() => bar.Seek(fraction)) || seek != _seekVersion || !_noTimeline) return;
+                bool sent = await Task.Run(() => bar.Seek(fraction));
+                if (seek != _seekVersion || !_noTimeline) return;
+                if (!sent) { SeekRejected?.Invoke(); return; }
             }
             finally { _barAccess.Release(); }
             _position = _duration * Math.Clamp(fraction, 0, 1);
@@ -197,19 +200,25 @@ sealed class MediaService : IDisposable
             Changed?.Invoke();
             return;
         }
-        if (_duration <= TimeSpan.Zero) return;
-        try
+        var target = _duration * Math.Clamp(fraction, 0, 1);
+        await SubmitPositionAsync(seek, target, async () =>
         {
-            var target = TimeSpan.FromTicks((long)(_duration.Ticks * Math.Clamp(fraction, 0, 1)));
             TimeSpan start = session.GetTimelineProperties().StartTime;
-            if (await session.TryChangePlaybackPositionAsync((start + target).Ticks) && seek == _seekVersion && ReferenceEquals(session, _session))
-            {
-                _position = target;
-                _positionAt = DateTime.UtcNow;
-                Changed?.Invoke();
-            }
-        }
-        catch { }
+            return await session.TryChangePlaybackPositionAsync((start + target).Ticks);
+        });
+    }
+
+    async Task SubmitPositionAsync(int seek, TimeSpan target, Func<Task<bool>> send)
+    {
+        bool accepted;
+        try { accepted = await send(); }
+        catch { accepted = false; }
+        // A later seek, session switch or track change supersedes either outcome.
+        if (seek != _seekVersion || _noTimeline || !Seekable) return;
+        if (!accepted) { SeekRejected?.Invoke(); return; }
+        _position = target;
+        _positionAt = DateTime.UtcNow;
+        Changed?.Invoke();
     }
 
     async void SendCommand(Func<Session, IAsyncOperation<bool>> command)
@@ -279,7 +288,7 @@ sealed class MediaService : IDisposable
         _position = _duration = TimeSpan.Zero;
         _status = default;
         IsPlaying = false;
-        _noTimeline = _barSearched = false;
+        _noTimeline = _barSearched = _positionEnabled = false;
         ForgetBar();
 
         if (_session != null)
@@ -407,29 +416,35 @@ sealed class MediaService : IDisposable
         try
         {
             var info = _session.GetPlaybackInfo();
-            Status status = info.PlaybackStatus;
-            bool playing = status == Status.Playing;
             double rate = info.PlaybackRate is double told && told > 0 ? told : 1;
-            bool changed = playing != IsPlaying || rate != _rate || status != _status;
-            if (playing != IsPlaying || rate != _rate)
-            {
-                _position = Position;
-                _positionAt = DateTime.UtcNow;
-                IsPlaying = playing;
-                _rate = rate;
-            }
-            if (status != _status)
-            {
-                _status = status;
-                if (IsLive) _bar.ResetRetry();
-                else ForgetBar();
-            }
-            return changed;
+            return ApplyPlayback(info.PlaybackStatus, rate, info.Controls?.IsPlaybackPositionEnabled == true);
         }
         catch
         {
             return false;
         }
+    }
+
+    bool ApplyPlayback(Status status, double rate, bool positionEnabled)
+    {
+        bool playing = status == Status.Playing;
+        bool changed = playing != IsPlaying || rate != _rate || status != _status || positionEnabled != _positionEnabled;
+        if (_positionEnabled && !positionEnabled && !_noTimeline) _seekVersion++;
+        _positionEnabled = positionEnabled;
+        if (playing != IsPlaying || rate != _rate)
+        {
+            _position = Position;
+            _positionAt = DateTime.UtcNow;
+            IsPlaying = playing;
+            _rate = rate;
+        }
+        if (status != _status)
+        {
+            _status = status;
+            if (IsLive) _bar.ResetRetry();
+            else ForgetBar();
+        }
+        return changed;
     }
 
     bool ReadTimeline()

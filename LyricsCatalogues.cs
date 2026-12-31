@@ -39,19 +39,19 @@ sealed partial class LyricsService
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
     static readonly Regex Markup = new(@"<[^>]+>", RegexOptions.Compiled);
 
-    static Task<Candidate[]> FromDeezer(string title, string artist, CancellationToken token)
+    Task<Candidate[]> FromDeezer(string title, string artist, CancellationToken token)
     {
         Task<string>? pass = null;
         return FromCatalogue(title, artist, token, SearchDeezer, async (hit, ct) => await DeezerLyric(hit, await (pass ??= DeezerPass(ct)), ct));
     }
 
-    static Task<Candidate[]> FromNetEase(string title, string artist, CancellationToken token) => FromCatalogue(title, artist, token, SearchNetEase, NetEaseLyric);
+    Task<Candidate[]> FromNetEase(string title, string artist, CancellationToken token) => FromCatalogue(title, artist, token, SearchNetEase, NetEaseLyric);
 
-    static Task<Candidate[]> FromQqMusic(string title, string artist, CancellationToken token) => FromCatalogue(title, artist, token, SearchQqMusic, QqMusicLyric);
+    Task<Candidate[]> FromQqMusic(string title, string artist, CancellationToken token) => FromCatalogue(title, artist, token, SearchQqMusic, QqMusicLyric);
 
-    static Task<Candidate[]> FromKugou(string title, string artist, CancellationToken token) => FromCatalogue(title, artist, token, SearchKugou, KugouLyric);
+    Task<Candidate[]> FromKugou(string title, string artist, CancellationToken token) => FromCatalogue(title, artist, token, SearchKugou, KugouLyric);
 
-    static Task<Candidate[]> FromPaxsenix(string title, string artist, CancellationToken token) => FromCatalogue(title, artist, token, SearchApple, PaxsenixLyric);
+    Task<Candidate[]> FromPaxsenix(string title, string artist, CancellationToken token) => FromCatalogue(title, artist, token, SearchApple, PaxsenixLyric);
 
     static async Task<Candidate[]> FromCatalogue(string title, string artist, CancellationToken token, Func<string, CancellationToken, Task<Hit[]>> search, Func<Hit, CancellationToken, Task<string>> lyric)
     {
@@ -99,7 +99,7 @@ sealed partial class LyricsService
         }));
     }
 
-    static async Task<Hit[]> SearchDeezer(string query, CancellationToken token)
+    async Task<Hit[]> SearchDeezer(string query, CancellationToken token)
     {
         using JsonDocument? json = await AskAsync(token, DeezerSearchUrl + query, DeezerSite);
         return Items(json, "data")
@@ -108,13 +108,13 @@ sealed partial class LyricsService
             .ToArray();
     }
 
-    static async Task<string> DeezerPass(CancellationToken token)
+    async Task<string> DeezerPass(CancellationToken token)
     {
         using JsonDocument? json = await AskAsync(token, DeezerPassUrl, DeezerSite);
         return json == null ? "" : Text(json.RootElement, "jwt");
     }
 
-    static async Task<string> DeezerLyric(Hit hit, string pass, CancellationToken token)
+    async Task<string> DeezerLyric(Hit hit, string pass, CancellationToken token)
     {
         if (pass.Length == 0) return "";
 
@@ -123,7 +123,7 @@ sealed partial class LyricsService
         return string.Join('\n', Items(json, "data", "track", "lyrics", "synchronizedLines").Select(line => Text(line, "lrcTimestamp") + Text(line, "line")));
     }
 
-    static async Task<Hit[]> SearchNetEase(string query, CancellationToken token)
+    async Task<Hit[]> SearchNetEase(string query, CancellationToken token)
     {
         using JsonDocument? json = await AskAsync(token, NetEaseSearchUrl + query, NetEaseSite);
         return Items(json, "result", "songs")
@@ -132,13 +132,13 @@ sealed partial class LyricsService
             .ToArray();
     }
 
-    static async Task<string> NetEaseLyric(Hit hit, CancellationToken token)
+    async Task<string> NetEaseLyric(Hit hit, CancellationToken token)
     {
         using JsonDocument? json = await AskAsync(token, NetEaseLyricUrl + hit.Id, NetEaseSite);
         return json != null && json.RootElement.TryGetProperty("lrc", out JsonElement lrc) ? Text(lrc, "lyric") : "";
     }
 
-    static async Task<Hit[]> SearchQqMusic(string query, CancellationToken token)
+    async Task<Hit[]> SearchQqMusic(string query, CancellationToken token)
     {
         using JsonDocument? json = await AskAsync(token, QqMusicSearchUrl + query, QqMusicSite);
         return Items(json, "data", "song", "list")
@@ -147,13 +147,13 @@ sealed partial class LyricsService
             .ToArray();
     }
 
-    static async Task<string> QqMusicLyric(Hit hit, CancellationToken token)
+    async Task<string> QqMusicLyric(Hit hit, CancellationToken token)
     {
         using JsonDocument? json = await AskAsync(token, QqMusicLyricUrl + hit.Id, QqMusicSite);
         return json == null ? "" : WebUtility.HtmlDecode(Decoded(Text(json.RootElement, "lyric")));
     }
 
-    static async Task<Hit[]> SearchKugou(string query, CancellationToken token)
+    async Task<Hit[]> SearchKugou(string query, CancellationToken token)
     {
         using JsonDocument? json = await AskAsync(token, KugouSearchUrl + query, KugouSite);
         return Items(json, "data", "lists")
@@ -162,7 +162,7 @@ sealed partial class LyricsService
             .ToArray();
     }
 
-    static async Task<string> KugouLyric(Hit hit, CancellationToken token)
+    async Task<string> KugouLyric(Hit hit, CancellationToken token)
     {
         using JsonDocument? versions = await AskAsync(token, KugouLyricSearchUrl + hit.Id, KugouSite);
         JsonElement version = Items(versions, "candidates").FirstOrDefault();
@@ -173,7 +173,7 @@ sealed partial class LyricsService
         return json == null ? "" : Decoded(Text(json.RootElement, "content"));
     }
 
-    static async Task<Hit[]> SearchApple(string query, CancellationToken token)
+    async Task<Hit[]> SearchApple(string query, CancellationToken token)
     {
         using JsonDocument? json = await AskAsync(token, AppleSearchUrl + query);
         return Items(json, "results")
@@ -182,7 +182,7 @@ sealed partial class LyricsService
             .ToArray();
     }
 
-    static async Task<string> PaxsenixLyric(Hit hit, CancellationToken token)
+    async Task<string> PaxsenixLyric(Hit hit, CancellationToken token)
     {
         using JsonDocument? json = await AskAsync(token, PaxsenixLyricUrl + hit.Id);
         return json == null ? "" : Text(json.RootElement, "lrc");

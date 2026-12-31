@@ -55,6 +55,7 @@ public partial class MainWindow
     {
         string title = _media.HasTrack ? _media.Name : "";
         bool newTrack = title.Length > 0 && title != _lastTitle;
+        if (newTrack && PlayerAlert.Text.Length > 0) ShowPlayerAlert(null);
         if (title.Length > 0 && _lastTitle.Length > 0 &&
             (newTrack || _media.Source != _source || _media.Artist != _lastArtist))
             QueueBassShake();
@@ -250,6 +251,12 @@ public partial class MainWindow
         NormalEq.SetVisible(!Settings.GameMode && (_bottomMusicBass is not { IsVisible: true } || MusicEarsWithoutFace));
         if (IsEqVisible) _eqLoop.Start();
         else _eqLoop.Stop();
+        SyncGameProgress();
+    }
+
+    void SyncGameProgress()
+    {
+        if (Settings.GameMode && _view == View.Media && !IsConcealed) UpdateMiniProgress(_media.IsPlaying);
     }
 
     bool AdvanceEq(double dt)
@@ -300,7 +307,7 @@ public partial class MainWindow
         double progress = hasProgress ? Math.Clamp(_media.Progress, 0, 1) : 0;
 
         bool wash = hasProgress && style == CompactProgress.Wash && (_view == View.Media || MiniWash.Visibility == Visibility.Visible);
-        bool washMoving = MiniWash.Tick(Eq, progress, wash, playing, now, dt);
+        bool washMoving = MiniWash.Tick(Settings.GameMode ? null : Eq, progress, wash, playing, now, dt);
 
         bool ring = _view == View.Media && hasProgress && style == CompactProgress.Ring;
         if (ring) ArtRing.Progress = progress;

@@ -29,6 +29,7 @@ static class Program
     [STAThread]
     static int Main(string[] args)
     {
+        if (args.Contains("--lyrics-offline")) return LyricsOfflineProbe.Run();
         if (args.Contains("--mixer-modes")) return MixerModeProbe.Run();
         if (args.Contains("--activity-real-window")) return ActivityWindowProbe.Run();
         if (args.Contains("--preview")) return ViewProbe.Run();

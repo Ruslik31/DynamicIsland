@@ -10,6 +10,7 @@ sealed partial class LyricsService : IDisposable
     public readonly record struct Line(TimeSpan Time, string Text);
 
     sealed record Candidate(double Duration, double End, Line[] Lines);
+    sealed record Search(Candidate[][] Results, LyricSource Unavailable, long RetryAt);
 
     delegate Task<Candidate[]> Source(string title, string artist, CancellationToken token);
 
@@ -27,8 +28,9 @@ sealed partial class LyricsService : IDisposable
     const int MaxMinutes = 24 * 60;
 
     static readonly Line[] None = [];
-    static readonly HttpClient Http = CreateClient();
-    static readonly Source[] Sources = [FromLrclib, FromDeezer, FromNetEase, FromQqMusic, FromKugou, FromPaxsenix];
+    static readonly HttpClient SharedHttp = CreateClient();
+    readonly HttpClient _http;
+    readonly Source[] _sources;
     const string Rework = @"remix|rmx|sped\s*up|speed\s*up|slowed|reverb|nightcore|hardstyle|phonk|bootleg|mashup|ремикс";
 
     static readonly Regex Noise = new(
@@ -47,8 +49,14 @@ sealed partial class LyricsService : IDisposable
     double _stretchedFor;
     bool _reworked;
     string _trackKey = "";
-    readonly LyricsCache<Candidate[][]> _cache = new(24, 12_000, 512 * 1024);
+    readonly LyricsCache<Search> _cache = new(24, 12_000, 512 * 1024);
     CancellationTokenSource? _request;
+
+    public LyricsService(HttpClient? http = null)
+    {
+        _http = http ?? SharedHttp;
+        _sources = [FromLrclib, FromDeezer, FromNetEase, FromQqMusic, FromKugou, FromPaxsenix];
+    }
 
     public void Dispose()
     {
@@ -76,16 +84,18 @@ sealed partial class LyricsService : IDisposable
         _stretchedFor = 0;
         _reworked = Reworked.IsMatch(title);
         _request?.Cancel();
-        if (title.Length > 0 && _cache.Find(key) is { } cached)
+        var cached = title.Length > 0 ? _cache.Find(key) : null;
+        if (cached != null)
         {
-            _found = cached;
-            IsPending = false;
+            _found = cached.Results;
+            sources = cached.Unavailable;
+            IsPending = sources != 0;
             Changed?.Invoke();
-            return;
+            if (!IsPending || key != _trackKey) return;
         }
 
         IsPending = title.Length > 0;
-        if (IsPending) _ = LoadAsync(key, title, artist, sources);
+        if (IsPending) _ = LoadAsync(key, title, artist, sources, cached);
     }
 
     public Line[] LinesFor(TimeSpan duration)
@@ -132,16 +142,21 @@ sealed partial class LyricsService : IDisposable
         return Array.ConvertAll(usual.Lines, line => new Line(line.Time * ratio, line.Text));
     }
 
-    async Task LoadAsync(string key, string title, string artist, LyricSource sources)
+    async Task LoadAsync(string key, string title, string artist, LyricSource sources, Search? cached)
     {
         using var request = _request = new CancellationTokenSource();
-        var found = new Candidate[Sources.Length][];
-        Array.Fill(found, []);
+        // A cancelled retry must not mutate a cached entry shared with a future search.
+        var found = cached?.Results.ToArray() ?? new Candidate[_sources.Length][];
+        if (cached == null) Array.Fill(found, []);
+        LyricSource unavailable = 0;
         try
         {
-            await Task.WhenAll(Sources.Select((source, rank) =>
+            if (cached != null && cached.RetryAt - Environment.TickCount64 is > 0 and var wait)
+                await Task.Delay((int)wait, request.Token);
+            await Task.WhenAll(_sources.Select((source, rank) =>
                 sources.HasFlag((LyricSource)(1 << rank)) ? LoadFromAsync(source, rank) : Task.CompletedTask));
         }
+        catch (OperationCanceledException) when (request.IsCancellationRequested) { return; }
         finally
         {
             if (ReferenceEquals(_request, request)) _request = null;
@@ -154,7 +169,7 @@ sealed partial class LyricsService : IDisposable
             lines += candidate.Lines.Length;
             foreach (var line in candidate.Lines) characters += line.Text.Length;
         }
-        _cache.Remember(key, found, lines, characters);
+        _cache.Remember(key, new Search(found, unavailable, Environment.TickCount64 + RetryDelayMs), lines, characters);
         IsPending = false;
         Changed?.Invoke();
 
@@ -162,8 +177,12 @@ sealed partial class LyricsService : IDisposable
         {
             var token = request.Token;
             try { found[rank] = await Task.Run(() => source(title, artist, token), token); }
-            catch (OperationCanceledException) { return; }
-            catch (Exception) { return; } // A single unavailable catalogue must not hide other results.
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { return; }
+            catch (Exception)
+            {
+                unavailable |= (LyricSource)(1 << rank);
+                return;
+            }
             if (token.IsCancellationRequested || found[rank].Length == 0) return;
             _found = found;
             _stretched = None;
@@ -172,7 +191,7 @@ sealed partial class LyricsService : IDisposable
         }
     }
 
-    static async Task<Candidate[]> FromLrclib(string title, string artist, CancellationToken token)
+    async Task<Candidate[]> FromLrclib(string title, string artist, CancellationToken token)
     {
         foreach (string query in Queries(title, artist))
         {
@@ -201,15 +220,15 @@ sealed partial class LyricsService : IDisposable
         return new Candidate(duration, end, lines);
     }
 
-    static async Task<JsonDocument?> AskAsync(CancellationToken token, string url, string? site = null, string? pass = null, string? body = null)
+    async Task<JsonDocument> AskAsync(CancellationToken token, string url, string? site = null, string? pass = null, string? body = null)
     {
-        for (int attempt = 0; attempt < Attempts; attempt++)
+        for (int attempt = 1; ; attempt++)
         {
             try
             {
                 token.ThrowIfCancellationRequested();
                 using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
-                deadline.CancelAfter(Http.Timeout);
+                deadline.CancelAfter(_http.Timeout);
                 using var request = new HttpRequestMessage(body == null ? HttpMethod.Get : HttpMethod.Post, url);
                 if (body != null) request.Content = new StringContent(body, System.Text.Encoding.UTF8, "application/json");
                 if (pass != null) request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", pass);
@@ -222,22 +241,16 @@ sealed partial class LyricsService : IDisposable
                 {
                     request.Headers.UserAgent.ParseAdd(OwnAgent);
                 }
-                using HttpResponseMessage response = await Http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token);
+                using HttpResponseMessage response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token);
                 response.EnsureSuccessStatusCode();
                 using var stream = await response.Content.ReadAsStreamAsync(deadline.Token);
                 return await JsonDocument.ParseAsync(stream, cancellationToken: deadline.Token);
             }
-            catch (HttpRequestException)
+            catch (HttpRequestException) when (attempt < Attempts)
             {
-                if (attempt + 1 < Attempts) await Task.Delay(RetryDelayMs, token);
-            }
-            catch (OperationCanceledException) when (!token.IsCancellationRequested) { return null; }
-            catch (JsonException)
-            {
-                return null;
+                await Task.Delay(RetryDelayMs, token);
             }
         }
-        return null;
     }
 
     static IEnumerable<string> Queries(string title, string artist)

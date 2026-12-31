@@ -128,7 +128,13 @@ static class Settings
     static int _discordAvatars = Math.Clamp(Read(nameof(DiscordAvatars), 3), 0, MaxAvatarChoice);
     static int _discordMessageTime = Math.Clamp(Read(nameof(DiscordMessageTime), 1), 0, MaxMessageSecondsChoice);
 
-    static bool _lyrics = ReadSwitch(nameof(Lyrics)), _lyricEffects = ReadSwitch(nameof(LyricEffects));
+    // Older releases enabled searches implicitly. Keep an explicit source selection,
+    // but send nothing until the user has seen the notice and opted in for that set.
+    const string LyricsConsent = "LyricsConsent";
+    static readonly LyricChoice InitialLyrics = ResolveLyrics(Read(nameof(LyricSources), 0),
+        Read(LyricsConsent, -1), Read(nameof(Lyrics), -1));
+    static bool _lyrics = InitialLyrics.Enabled, _lyricEffects = ReadSwitch(nameof(LyricEffects));
+    internal static bool LyricsNeedReview { get; private set; } = InitialLyrics.NeedsReview;
     static bool _network = ReadSwitch(nameof(Network)), _hideFullscreen = ReadSwitch(nameof(HideFullscreen), false);
     static bool _rim = ReadSwitch(nameof(Rim)), _appVolume = ReadSwitch(nameof(AppVolume));
     static bool _autoHide = ReadSwitch(nameof(AutoHide), false);
@@ -219,7 +225,7 @@ static class Settings
 
     static Backdrop _backdrop = (Backdrop)Math.Clamp(Read(nameof(Backdrop), 0), 0, (int)Backdrop.Cover);
     static LyricChange _lyricChange = (LyricChange)Math.Clamp(Read(nameof(LyricChange), (int)LyricChange.Wave), 0, (int)LyricChange.Drum);
-    static LyricSource _lyricSources = Known((LyricSource)Read(nameof(LyricSources), (int)LyricSource.All));
+    static LyricSource _lyricSources = InitialLyrics.Sources;
     static Hover _hover = (Hover)Math.Clamp(Read(nameof(Hover), (int)Hover.Magnet), 0, (int)Hover.Flow);
     static SeekHover _seekHover = (SeekHover)Math.Clamp(Read(nameof(SeekHover), (int)SeekHover.Wave), 0, (int)SeekHover.Wave);
     static CompactProgress _compactProgress = (CompactProgress)Math.Clamp(Read(nameof(CompactProgress), (int)CompactProgress.Ring), 0, (int)CompactProgress.Wash);
@@ -438,7 +444,11 @@ static class Settings
     public static LyricSource LyricSources
     {
         get => _lyricSources;
-        set => Write(nameof(LyricSources), (int)(_lyricSources = Known(value)));
+        set
+        {
+            Write(nameof(LyricSources), (int)(_lyricSources = Known(value)));
+            if (_lyrics) Write(LyricsConsent, (int)_lyricSources);
+        }
     }
 
     public static Hover Hover
@@ -462,7 +472,12 @@ static class Settings
     public static bool Lyrics
     {
         get => _lyrics;
-        set => Write(nameof(Lyrics), _lyrics = value);
+        set
+        {
+            _lyrics = value;
+            LyricsNeedReview = false;
+            Write(LyricsConsent, value ? (int)_lyricSources : 0);
+        }
     }
 
     public static bool LyricEffects
@@ -560,7 +575,16 @@ static class Settings
         set => Write(nameof(Shelf), value, RegistryValueKind.MultiString);
     }
 
-    static LyricSource Known(LyricSource sources) => (sources & LyricSource.All) == 0 ? LyricSource.Usual : sources & LyricSource.All;
+    internal readonly record struct LyricChoice(LyricSource Sources, bool Enabled, bool NeedsReview);
+
+    internal static LyricChoice ResolveLyrics(int savedSources, int consent, int legacyEnabled)
+    {
+        LyricSource sources = Known((LyricSource)Math.Max(0, savedSources));
+        bool review = consent < 0 && (legacyEnabled == 1 || legacyEnabled != 0 && savedSources > 0);
+        return new(sources, consent == (int)sources, review);
+    }
+
+    static LyricSource Known(LyricSource sources) => (sources & LyricSource.All) == 0 ? LyricSource.Lrclib : sources & LyricSource.All;
 
     static Place? ReadPlace() => ParsePlace(Read<string[]>(nameof(Place), []));
 

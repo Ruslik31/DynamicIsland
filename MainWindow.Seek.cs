@@ -39,8 +39,21 @@ public partial class MainWindow
 
     void RefreshSeek()
     {
+        SeekArea.Cursor = _media.Seekable ? Cursors.Hand : Cursors.Arrow;
         if (_media.IsPlaying || _playerScrolling || _lastSeekState != SeekState ||
             !ReferenceEquals(_playerLines, _seekLinesFrom)) WakeSeek();
+    }
+
+    void OnSeekRejected()
+    {
+        _scrubHeldUntil = 0;
+        if (_view == View.Karaoke && _views[View.Karaoke] is KaraokeView karaoke)
+            karaoke.ReportRejectedSeek();
+        else if (_view == View.MediaBig)
+        {
+            ShowPlayerAlert("Плеер отклонил перемотку");
+            WakeSeek();
+        }
     }
 
     void StartSeekLoop()

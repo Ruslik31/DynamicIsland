@@ -49,7 +49,7 @@ public sealed class WashFill : FrameworkElement
                 new ColorAnimation(spot.WithAlpha(SpotFalloff[i].Alpha), time));
     }
 
-    public bool Tick(Equalizer source, double progress, bool active, bool playing, double t, double dt)
+    public bool Tick(Equalizer? source, double progress, bool active, bool playing, double t, double dt)
     {
         bool wasActive = _active;
         _active = active;
@@ -62,6 +62,20 @@ public sealed class WashFill : FrameworkElement
             if (wasActive || _activity > 0)
             {
                 _activity = 0;
+                InvalidateVisual();
+            }
+            return false;
+        }
+
+        // The game mode timer advances progress without requesting spectrum frames.
+        if (source == null)
+        {
+            double activity = playing ? 1 : PausedActivity;
+            if (!wasActive || _shownProgress != _progress || _activity != activity || _bass != 0)
+            {
+                _shownProgress = _progress;
+                _activity = activity;
+                _bass = 0;
                 InvalidateVisual();
             }
             return false;
