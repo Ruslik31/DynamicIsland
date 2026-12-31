@@ -828,7 +828,7 @@
                         <Grid x:Name="LookView" Width="352" Height="430" HorizontalAlignment="Center" VerticalAlignment="Top">
                             <Border ClipToBounds="True">
                                 <Border.OpacityMask>
-                                    <LinearGradientBrush MappingMode="Absolute" StartPoint="0,0" EndPoint="0,430">
+                                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
                                         <GradientStop x:Name="LookEdgeTop" Color="Black" Offset="0"/>
                                         <GradientStop Color="Black" Offset="0.05"/>
                                         <GradientStop Color="Black" Offset="0.95"/>

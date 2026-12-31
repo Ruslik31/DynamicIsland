@@ -23,6 +23,14 @@ static class MixerModeProbe
         Check(MainWindow.ChooseDisplay([primary], "secondary", IntPtr.Zero, secondary.Handle) == primary, "removed display falls back to primary");
         Check(MainWindow.ChooseDisplay([], "", IntPtr.Zero, null) == null, "missing monitors leave positioning unchanged");
         Check(Native.DisplayPosition(secondary, 680, 20) == new Point(-1760, -180), "physical display placement honors negative coordinates and monitor DPI");
+        foreach (var island in displays)
+        {
+            foreach (var foreground in displays)
+                Check(MainWindow.ShouldHideForFullscreen(island, foreground.Handle, keepCall: false) == (island == foreground),
+                    $"fullscreen on {foreground.Id} with island on {island.Id}");
+            Check(!MainWindow.ShouldHideForFullscreen(island, island.Handle, keepCall: true), "call stays over fullscreen on " + island.Id);
+            Check(!MainWindow.ShouldHideForFullscreen(island, IntPtr.Zero, keepCall: false), "windowed applications keep the island visible");
+        }
         Check(Settings.ResolveMode(-1) == IslandMode.Normal && Settings.ResolveMode((int)IslandMode.Game) == IslandMode.Game &&
               Settings.ResolveMode((int)IslandMode.Economy) == IslandMode.Economy && FrameLoop.LimitForMode(IslandMode.Normal) == 0 &&
               FrameLoop.LimitForMode(IslandMode.Economy) > 0.03, "mode is exclusive and performance caps are opt-in");

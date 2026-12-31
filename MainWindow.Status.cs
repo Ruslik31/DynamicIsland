@@ -58,11 +58,13 @@ public partial class MainWindow
         }
     }
 
+    internal static bool ShouldHideForFullscreen(Native.Display? island, IntPtr fullscreen, bool keepCall) =>
+        !keepCall && fullscreen != IntPtr.Zero && island?.Handle == fullscreen;
+
     void CheckFullscreen()
     {
-        IntPtr active = _display == null ? IntPtr.Zero : Native.ActiveMonitor(_hwnd);
-        bool here = _display == null || active == IntPtr.Zero || active == _display.Handle;
-        bool hidden = Settings.HideFullscreen && here && !_pickingArea && !(Settings.DiscordInGames && ShowsVoice) && Native.IsForegroundFullscreen(_hwnd);
+        bool hidden = Settings.HideFullscreen && !_pickingArea &&
+            ShouldHideForFullscreen(_display, Native.FullscreenMonitor(_hwnd), Settings.DiscordInGames && ShowsVoice);
         if (hidden == _hiddenByFullscreen) return;
         _hiddenByFullscreen = hidden;
         UpdateTargets();

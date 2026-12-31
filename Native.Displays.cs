@@ -7,6 +7,7 @@ static partial class Native
 {
     internal sealed record Display(IntPtr Handle, string Id, Int32Rect Bounds, bool Primary, double Scale)
     {
+        public int WorkHeight { get; init; } = Bounds.Height;
         public string Label => $"Экран {Id.Replace(@"\\.\DISPLAY", "")} · {Bounds.Width}×{Bounds.Height}";
     }
 
@@ -36,7 +37,8 @@ static partial class Native
                 RECT box = info.Bounds;
                 list.Add(new(monitor, info.Name, new(box.Left, box.Top, box.Right - box.Left, box.Bottom - box.Top),
                     (info.Flags & MONITORINFOF_PRIMARY) != 0,
-                    GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, out uint dpi, out _) == 0 && dpi > 0 ? dpi / DefaultDpi : 1));
+                    GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, out uint dpi, out _) == 0 && dpi > 0 ? dpi / DefaultDpi : 1)
+                    { WorkHeight = info.Work.Bottom - info.Work.Top });
             }
             return true;
         }, IntPtr.Zero);

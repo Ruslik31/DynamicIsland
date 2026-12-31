@@ -14,6 +14,7 @@ try {
     Invoke-IslandCheck node @('tools/plugin-probe.cjs')
     Invoke-IslandCheck dotnet @('run', '-c', 'Release', '--no-build', '--project', 'tools/CoreProbe', '--', '--preview')
     Invoke-IslandCheck dotnet @('run', '-c', 'Release', '--no-build', '--project', 'tools/CoreProbe', '--', '--preview', '--outside')
+    Invoke-IslandCheck dotnet @('run', '-c', 'Release', '--no-build', '--project', 'tools/CoreProbe', '--', '--preview', '--display')
     Invoke-IslandCheck dotnet @('run', '-c', 'Release', '--no-build', '--project', 'tools/CoreProbe', '--', '--preview', '--seek-idle')
     Invoke-IslandCheck dotnet @('run', '-c', 'Release', '--no-build', '--project', 'tools/CoreProbe', '--', '--preview', '--reliability')
     Invoke-IslandCheck dotnet @('run', '-c', 'Release', '--no-build', '--project', 'tools/CoreProbe', '--', '--preview', '--lazy-pages')

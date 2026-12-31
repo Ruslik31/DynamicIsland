@@ -120,6 +120,8 @@ public partial class MainWindow
 
     Vector KeepDockOnDisplay(Rect rect, Vector desired, bool fit = false)
     {
+        // The entire cluster must travel with Root on its way out and back.
+        if (IsConcealed || _offsetY.Value < -.01) return desired;
         if ((!fit && desired.LengthSquared < .0001) || _hwnd == IntPtr.Zero || ActualWidth <= 0 || ActualHeight <= 0) return desired;
         var viewport = new Rect(Root.PointFromScreen(PointToScreen(new Point(2, 1))),
             Root.PointFromScreen(PointToScreen(new Point(Math.Max(2, ActualWidth - 2), Math.Max(1, ActualHeight - 1)))));

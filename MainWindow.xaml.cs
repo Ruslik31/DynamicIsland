@@ -478,6 +478,7 @@ public partial class MainWindow : Window
         _display = ChooseDisplay(Native.Displays(), App.Preview ? "" : Settings.Monitor, Native.ActiveMonitor(_hwnd), _display?.Handle);
         PlaceWindow(Math.Max(_width.Value, MinPillSize));
         _glass.Place();
+        UpdateTargets();
         if (_view == View.Modes) ModesPage.RefreshMonitor();
         if (!App.Preview) CheckFullscreen();
     }
@@ -710,6 +711,7 @@ public partial class MainWindow : Window
         if (target == View.Mixer) RefreshMixer();
         if (target == View.Modes) ModesPage.Refresh(false);
         _view = target;
+        FitPageToDisplay(target, entering: true);
         if (target == View.Activities) ActivitiesPage.Refresh(_activityRows);
         if (target == View.Karaoke) UpdateKaraoke();
         if (target == View.MediaBig) UpdatePlayerLyrics(true);
@@ -787,6 +789,7 @@ public partial class MainWindow : Window
 
     PillShape ShapeOf(View view) => view switch
     {
+        _ when _pageHeights.ContainsKey(view) => PillShapes[view] with { Height = _views[view].Height },
 
         View.Voice => PillShapes[view] with { Width = _voiceWidth + (VoiceBassSlot.Visibility == Visibility.Visible ? 75 : 0) },
         View.VoiceBig => PillShapes[view] with { Height = VoiceBigView.Height },

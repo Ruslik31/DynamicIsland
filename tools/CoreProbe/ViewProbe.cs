@@ -137,6 +137,13 @@ static class ViewProbe
                     app.Shutdown();
                     return;
                 }
+                if (Environment.GetCommandLineArgs().Contains("--display"))
+                {
+                    await DisplayProbe.Run(window, views, voice.GetType());
+                    finished = true;
+                    app.Shutdown();
+                    return;
+                }
                 if (Environment.GetCommandLineArgs().Contains("--outside"))
                 {
                     await Task.Delay(750);

@@ -69,6 +69,7 @@ public partial class MainWindow
 
     void UpdateTargets()
     {
+        FitPageToDisplay(_view);
         PillShape shape = ShapeOf(_view);
         bool compact = shape.Height < CompactMaxHeight;
         double pull = RubberBand(_pull, MaxPull);
@@ -95,7 +96,9 @@ public partial class MainWindow
         UpdatePullHandleTargets();
         UpdateEdge();
         SyncEq();
-        _offsetY.Target = IsConcealed ? -(shape.Height + OffscreenMargin + Settings.Gap * 100.0 / Settings.Scale) : 0;
+        double below = _normalTransition.Target > 0 || _returningToBottomMusic ? BubbleGap + BottomMusic.Height : 0;
+        _offsetY.Target = IsConcealed
+            ? -(shape.Height + below + OffscreenMargin + _topGap.Target / Math.Max(_userScale.Target, MinScale)) : 0;
         _scale.Target = dragging ? 1 : _pressed ? (compact ? PressedScale : PressedOpenScale) : _hovered && compact ? HoverScale : 1;
         _bubbleScale.Target = _bubblePressed ? PressedScale : _bubbleHovered ? HoverScale : 1;
         _bottomMusicScale.Target = _bottomMusicPressed ? PressedScale : _bottomMusicHovered ? HoverScale : 1;
@@ -372,6 +375,8 @@ public partial class MainWindow
         else if (Settings.DiscordBassEarsOnly && HasVoiceBass)
             topGap = Math.Max(topGap, DiscordEarHeadroom * scale + EarScreenInset / size);
         RootMove.Y = _offsetY.Value + topGap;
+        // EdgeZone is a sibling of Root and remains available after the island leaves the screen.
+        Root.Visibility = IsConcealed && _offsetY.Value == _offsetY.Target ? Visibility.Hidden : Visibility.Visible;
         PlaceWindow(w);
         RootTrackLean.X = 0;
         if (Math.Abs(_trackLean.Value) > .01)
@@ -505,11 +510,9 @@ public partial class MainWindow
             (int)Math.Round(radius * scaleX * dpi) + margin));
     }
 
-    void UpdateWindowRegion(double dpi)
+    void AddIslandRegions(double dpi)
     {
-        if (_hwnd == IntPtr.Zero) return;
         var pieces = _pieces;
-        pieces.Clear();
         // Rendering runs before WPF arranges the new Border.Width/Height.
         // Clip the HWND to the same geometry the body will draw this frame.
         AddRegion(Island, _pillRect, Pill.CornerRadius.TopLeft, pieces, dpi);
@@ -517,9 +520,7 @@ public partial class MainWindow
         if (Bubble.IsVisible) RegionPiece(Bubble, Bubble.RenderSize.Height / 2, pieces, dpi);
         if (BottomMusic.IsVisible) RegionPiece(BottomMusic, BottomMusic.RenderSize.Height / 2, pieces, dpi);
         if (PullHandle.IsVisible) RegionPiece(PullHandle, PullHandle.RenderSize.Height / 2, pieces, dpi);
-        if (EdgeZone.IsVisible) RegionPiece(EdgeZone, 6, pieces, dpi);
         if (ReturnVoiceLayer.IsVisible) RegionPiece(ReturnVoiceLayer, ReturnVoiceLayer.RenderSize.Height / 2, pieces, dpi);
-        _earPieces.Clear();
         _idleBass?.AppendEarRegions(this, dpi, _earPieces);
         _musicBass?.AppendEarRegions(this, dpi, _earPieces);
         _voiceEarPieces.Clear();
@@ -537,7 +538,17 @@ public partial class MainWindow
         _previousVoiceEarPieces.AddRange(_voiceEarPieces);
         _sideMusicBass?.AppendEarRegions(this, dpi, _earPieces);
         _bottomMusicBass?.AppendEarRegions(this, dpi, _earPieces);
-        var next = System.Runtime.InteropServices.CollectionsMarshal.AsSpan(pieces);
+    }
+
+    void UpdateWindowRegion(double dpi)
+    {
+        if (_hwnd == IntPtr.Zero) return;
+        _pieces.Clear();
+        _earPieces.Clear();
+        if (Root.Visibility == Visibility.Visible) AddIslandRegions(dpi);
+        else _previousVoiceEarPieces.Clear();
+        if (EdgeZone.IsVisible) RegionPiece(EdgeZone, 6, _pieces, dpi);
+        var next = System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_pieces);
         var ears = System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_earPieces);
         if (next.SequenceEqual(_region) && ears.SequenceEqual(_earRegion)) return;
         if (Native.SetShapeRegion(_hwnd, next, ears))
@@ -942,7 +953,7 @@ public partial class MainWindow
         UpdateView();
     }
 
-    static void SetPlayerLayer(FrameworkElement layer, bool visible, double opacity)
+    void SetPlayerLayer(FrameworkElement layer, bool visible, double opacity)
     {
         layer.BeginAnimation(OpacityProperty, null);
         layer.Effect = null;
@@ -950,6 +961,7 @@ public partial class MainWindow
         FadeScaleOf(layer).ScaleX = FadeScaleOf(layer).ScaleY = 1;
         OffsetOf(layer).BeginAnimation(TranslateTransform.XProperty, null);
         layer.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+        if (!visible) ReleaseHiddenView(layer);
         layer.Opacity = opacity;
         layer.IsHitTestVisible = visible && opacity > 0.9;
     }

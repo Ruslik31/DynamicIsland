@@ -270,26 +270,27 @@ static partial class Native
         finally { if (region != IntPtr.Zero) DeleteObject(region); }
     }
 
-    public static bool IsForegroundFullscreen(IntPtr self)
+    public static IntPtr FullscreenMonitor(IntPtr self)
     {
         IntPtr foreground = GetForegroundWindow();
-        if (foreground == IntPtr.Zero || foreground == self || foreground == GetDesktopWindow() || foreground == GetShellWindow()) return false;
+        if (foreground == IntPtr.Zero || foreground == self || foreground == GetDesktopWindow() || foreground == GetShellWindow()) return IntPtr.Zero;
 
         var className = new StringBuilder(ClassNameCapacity);
         GetClassName(foreground, className, className.Capacity);
-        if (className.ToString() is "Progman" or "WorkerW" or "Shell_TrayWnd" or "XamlExplorerHostIslandWindow") return false;
+        if (className.ToString() is "Progman" or "WorkerW" or "Shell_TrayWnd" or "XamlExplorerHostIslandWindow") return IntPtr.Zero;
 
         long style = GetWindowLongPtr(foreground, GWL_STYLE).ToInt64();
         bool framed = (style & WS_CAPTION) == WS_CAPTION || (style & WS_THICKFRAME) != 0;
-        if ((style & WS_MAXIMIZE) != 0 && framed) return false;
-        if (!GetWindowRect(foreground, out RECT window)) return false;
+        if ((style & WS_MAXIMIZE) != 0 && framed) return IntPtr.Zero;
+        if (!GetWindowRect(foreground, out RECT window)) return IntPtr.Zero;
 
         var info = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
-        if (!GetMonitorInfo(MonitorFromWindow(foreground, MONITOR_DEFAULTTONEAREST), ref info)) return false;
-        if ((info.dwFlags & MONITORINFOF_PRIMARY) == 0) return false;
+        var screen = MonitorFromWindow(foreground, MONITOR_DEFAULTTONEAREST);
+        if (!GetMonitorInfo(screen, ref info)) return IntPtr.Zero;
 
         RECT monitor = info.rcMonitor;
-        return window.Left <= monitor.Left && window.Top <= monitor.Top && window.Right >= monitor.Right && window.Bottom >= monitor.Bottom;
+        return window.Left <= monitor.Left && window.Top <= monitor.Top && window.Right >= monitor.Right && window.Bottom >= monitor.Bottom
+            ? screen : IntPtr.Zero;
     }
 
     public static bool? IsDoNotDisturbOn()
