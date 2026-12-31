@@ -115,22 +115,25 @@ public partial class MainWindow
         else if (!_discord.ResetAuthorization()) DiscordStatus.Text = "Не удалось удалить токен RPC";
     }
 
+    void SyncMenuDiscord() =>
+        MenuDiscord.Text = !Settings.DiscordEnabled ? "выкл" :
+            _discord.InCall ? "в звонке" : _discord.Linked ? "подключён" : "ждёт Discord";
+
     void SyncDiscordTexts()
     {
+        if (_views.ContainsKey(View.Menu)) SyncMenuDiscord();
         DiscordAuthorizationLabel.Text = CanRetryAuthorization ? "Повторить подключение RPC" : "Сбросить авторизацию RPC";
         DiscordAuthorizationButton.IsEnabled = !CanRetryAuthorization || _discord.Started;
         DiscordFiltersStatus.SetVisible(!_discord.FiltersAvailable);
         DiscordFiltersStatus.Text = "Уведомления скрыты. Фильтры Discord недоступны.";
         if (!Settings.DiscordEnabled)
         {
-            MenuDiscord.Text = "выкл";
             DiscordDot.Fill = (Brush)FindResource("Faint");
             SyncPluginRow();
             DiscordStatus.Text = "Отключено в настройках";
             return;
         }
         bool linked = _discord.Linked;
-        MenuDiscord.Text = _discord.InCall ? "в звонке" : linked ? "подключён" : "ждёт Discord";
         DiscordDot.Fill = linked ? _green : (Brush)FindResource("Faint");
         SyncPluginRow();
         string? auth = _discord.Authorization switch

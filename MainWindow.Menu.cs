@@ -131,10 +131,15 @@ public partial class MainWindow
         MenuSwipeLeftSegments.Set(Settings.TrackSwipeLeftNext ? 1 : 0, animate: true);
     }
 
-    void UpdateSwitches(bool animate)
+    void SyncMenuGestures(bool animate)
     {
         MenuTrackSwipeSwitch.Set(Settings.TrackSwipe, animate);
         MenuSwipeLeftSegments.Set(Settings.TrackSwipeLeftNext ? 1 : 0, animate);
+    }
+
+    void UpdateSwitches(bool animate)
+    {
+        if (_views.ContainsKey(View.Menu)) SyncMenuGestures(animate);
         if (_views.ContainsKey(View.Settings)) SyncSettingsSwitches(animate);
         if (_views.ContainsKey(View.Lyrics)) SyncLyricsSwitches(animate);
         if (_views.ContainsKey(View.Look))

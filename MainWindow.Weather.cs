@@ -41,17 +41,23 @@ public partial class MainWindow
         }
     }
 
+    void SyncMenuWeather()
+    {
+        MenuWeather.Text = _weather.Now != null ? InfoWeather.Text : "";
+        MenuWeatherIcon.Kind = InfoWeatherIcon.Kind;
+    }
+
     void SyncWeather()
     {
         WeatherService.Report? now = _weather.Now;
         InfoWeatherRow.SetVisible(now != null);
-        MenuWeather.Text = now != null ? DescribeDegrees(now.Degrees) : "";
         if (now != null)
         {
-            InfoWeatherIcon.Kind = MenuWeatherIcon.Kind = GlyphOf(now.Sky, now.Night);
+            InfoWeatherIcon.Kind = GlyphOf(now.Sky, now.Night);
 
-            InfoWeather.Text = MenuWeather.Text;
+            InfoWeather.Text = DescribeDegrees(now.Degrees);
         }
+        if (_views.ContainsKey(View.Menu)) SyncMenuWeather();
 
         if (!_views.ContainsKey(View.Weather)) return;
 

@@ -24,7 +24,7 @@ public partial class MainWindow
     void ApplyRecordTint()
     {
         RecordDot.Fill = BubbleRecordDot.Fill = RecordBigDot.Fill = _recordTint;
-        RecordText.Foreground = BubbleRecordText.Foreground = MenuRecord.Foreground = _recordTint;
+        RecordText.Foreground = BubbleRecordText.Foreground = _recordTint;
         RecordPauseDisc.Fill = _recordPauseDisc;
         RecordGlow.Background = _recordGlowBrush;
         foreach (FrameworkElement icon in new FrameworkElement[] { RecordPauseIcon, RecordResumeIcon })
@@ -75,8 +75,8 @@ public partial class MainWindow
         RecordBigLabel.Foreground = paused ? _orange : Brushes.White;
         RecordText.Opacity = BubbleRecordText.Opacity = RecordBigTime.Opacity = paused ? PausedOpacity : 1;
         RecordInfo.Text = DescribeRecording();
-        MenuRecordIcon.Fill = _obs.Recording ? _recordTint : _dim;
-        SyncRecordSetPage();
+        if (_views.ContainsKey(View.Menu)) MenuRecordIcon.Fill = _obs.Recording ? _recordTint : _dim;
+        if (_views.ContainsKey(View.RecordSet)) SyncRecordSetPage();
         _shownRecordSeconds = -1;
         UpdateRecord();
     }
@@ -124,13 +124,14 @@ public partial class MainWindow
     {
         if (!_obs.Recording)
         {
-            MenuRecord.Text = "";
+            if (_views.ContainsKey(View.Menu)) MenuRecord.Text = "";
             return;
         }
         int seconds = (int)_obs.Elapsed.TotalSeconds;
         if (seconds == _shownRecordSeconds) return;
         _shownRecordSeconds = seconds;
-        RecordText.Text = BubbleRecordText.Text = RecordBigTime.Text = MenuRecord.Text = DescribeElapsed(TimeSpan.FromSeconds(seconds));
+        RecordText.Text = BubbleRecordText.Text = RecordBigTime.Text = DescribeElapsed(TimeSpan.FromSeconds(seconds));
+        if (_views.ContainsKey(View.Menu)) MenuRecord.Text = RecordText.Text;
         RecordInfo.Text = DescribeRecording();
         if (!_obs.Paused) BeatRecordDots();
     }

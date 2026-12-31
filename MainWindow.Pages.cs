@@ -22,6 +22,24 @@ public partial class MainWindow
 
         switch (key)
         {
+            case View.Menu:
+                MenuTimer.Foreground = _timerTint;
+                MenuTimer.Text = _countdown.IsActive ? TimerText.Text : "";
+                MenuRecord.Foreground = _recordTint;
+                MenuRecord.Text = _obs.Recording ? RecordText.Text : "";
+                MenuRecordIcon.Fill = _obs.Recording ? _recordTint : _dim;
+                MenuShelf.Foreground = _shelfTint;
+                MenuShelf.Text = _shelf.Items.Count > 0 ? _shelf.Items.Count.ToString() : "";
+                SyncMenuWeather();
+                SyncMenuDiscord();
+                SyncMenuGestures(false);
+                break;
+            case View.TimerSet:
+                SyncTimerPresets();
+                break;
+            case View.RecordSet:
+                SyncRecordSetPage();
+                break;
             case View.Karaoke:
                 var karaoke = (KaraokeView)page;
                 karaoke.Back += () => ShowPanel(Panel.Player);
@@ -71,6 +89,38 @@ public partial class MainWindow
         }
         return page;
     }
+
+    Grid MenuView => (Grid)_views[View.Menu];
+    TextBlock MenuDiscord => PageElement<TextBlock>(MenuView, nameof(MenuDiscord));
+    Digits MenuTimer => PageElement<Digits>(MenuView, nameof(MenuTimer));
+    Icon MenuRecordIcon => PageElement<Icon>(MenuView, nameof(MenuRecordIcon));
+    Digits MenuRecord => PageElement<Digits>(MenuView, nameof(MenuRecord));
+    Digits MenuShelf => PageElement<Digits>(MenuView, nameof(MenuShelf));
+    Icon MenuWeatherIcon => PageElement<Icon>(MenuView, nameof(MenuWeatherIcon));
+    Digits MenuWeather => PageElement<Digits>(MenuView, nameof(MenuWeather));
+    internal Toggle MenuTrackSwipeSwitch => PageElement<Toggle>(MenuView, nameof(MenuTrackSwipeSwitch));
+    internal Segments MenuSwipeLeftSegments => PageElement<Segments>(MenuView, nameof(MenuSwipeLeftSegments));
+
+    Grid TimerSetView => (Grid)_views[View.TimerSet];
+    internal Button LessButton => PageElement<Button>(TimerSetView, nameof(LessButton));
+    internal Digits SetupText => PageElement<Digits>(TimerSetView, nameof(SetupText));
+    TranslateTransform SetupMove => PageElement<TranslateTransform>(TimerSetView, nameof(SetupMove));
+    internal Button MoreButton => PageElement<Button>(TimerSetView, nameof(MoreButton));
+    internal UniformGrid TimerPresets => PageElement<UniformGrid>(TimerSetView, nameof(TimerPresets));
+
+    Grid RecordSetView => (Grid)_views[View.RecordSet];
+    StackPanel RecordSetWords => PageElement<StackPanel>(RecordSetView, nameof(RecordSetWords));
+    TextBlock RecordSetCaption => PageElement<TextBlock>(RecordSetView, nameof(RecordSetCaption));
+    TextBlock RecordSetTitle => PageElement<TextBlock>(RecordSetView, nameof(RecordSetTitle));
+    Button RecordStart => PageElement<Button>(RecordSetView, nameof(RecordStart));
+
+    Grid PlaceView => (Grid)_views[View.Place];
+    StackPanel PlaceBody => PageElement<StackPanel>(PlaceView, nameof(PlaceBody));
+    Icon PlaceAutoCheck => PageElement<Icon>(PlaceView, nameof(PlaceAutoCheck));
+    TextBlock PlaceHint => PageElement<TextBlock>(PlaceView, nameof(PlaceHint));
+    TextBox PlaceQuery => PageElement<TextBox>(PlaceView, nameof(PlaceQuery));
+    RowList PlaceResults => PageElement<RowList>(PlaceView, nameof(PlaceResults));
+    TextBlock PlaceStatus => PageElement<TextBlock>(PlaceView, nameof(PlaceStatus));
 
     ActivitiesView ActivitiesPage => (ActivitiesView)_views[View.Activities];
     TextBlock ActivityCount => PageElement<TextBlock>(SettingsView, nameof(ActivityCount));

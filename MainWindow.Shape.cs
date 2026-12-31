@@ -7,6 +7,11 @@ namespace DynamicIsland;
 public partial class MainWindow
 {
     const double MinPillSize = 24;
+    const double CompactWindowHeight = 96;
+    // At 130% the two 34 DIP islands, gap, hover and vertical drag can exceed 160 DIP.
+    const double CompanionWindowHeight = 176;
+    const double OpenWindowHeight = (HostHeight + 30) * LargestScale / 100.0 + LargestGap;
+    double _targetWindowHeight = CompactWindowHeight;
     const double MinScale = 0.01;
     const double ShadowFadeHeight = 50;
     const double OffscreenMargin = 30;
@@ -93,6 +98,10 @@ public partial class MainWindow
         }
         if (dragging) TuneDragSprings(true);
         UpdateBubbleTargets(compact);
+        // Grow before the transition starts. Shrink only after the spring and dock return settle.
+        _targetWindowHeight = shape.Height > CompactMaxHeight || _grab == Grab.Pull
+            ? OpenWindowHeight : BubbleMusicShown ? CompanionWindowHeight : CompactWindowHeight;
+        if (Height < _targetWindowHeight) Height = _targetWindowHeight;
         UpdatePullHandleTargets();
         UpdateEdge();
         SyncEq();
@@ -322,6 +331,7 @@ public partial class MainWindow
         {
             EndMorph();
             EndGrowFromBubble();
+            if (Height > _targetWindowHeight) Height = _targetWindowHeight;
         }
         ApplyShape();
         return moving || IsLyricSettling || BassAnimating;
@@ -837,9 +847,9 @@ public partial class MainWindow
         _growing = true;
 
         // остров начинает как пузырь: тот же размер и то же место, а прежний размер пилюли остаётся в «капле»
-        _width.Snap(bubble.Width);
-        _height.Snap(Math.Max(bubble.Height, MinPillSize));
-        _radius.Snap(bubble.Height / 2);
+        SeedGrowth(_width, bubble.Width);
+        SeedGrowth(_height, Math.Max(bubble.Height, MinPillSize));
+        SeedGrowth(_radius, bubble.Height / 2);
         _islandShift.Snap(((bubble.X + bubble.Width / 2) - (_growFrom.X + _growFrom.Width / 2)) * scale);
         _islandShift.Target = 0;
         _bubbleGrow.Snap(0);
@@ -847,27 +857,26 @@ public partial class MainWindow
         StartShapeLoop();
     }
 
+    // Both dock layouts must keep the destination chosen by MorphTo, even without another input event.
+    static void SeedGrowth(Spring spring, double start)
+    {
+        spring.Value = start;
+        spring.Velocity = 0;
+    }
+
     void BeginGrowFromBottomMusic(Rect origin)
     {
         if (origin.IsEmpty || _view != View.MediaBig) return;
 
         double scale = Math.Max(_scale.Value, MinScale);
-        // Keep the destination that MorphTo selected; seed only the initial geometry.
-        static void Seed(Spring spring, double start)
-        {
-            double target = spring.Target;
-            spring.Snap(start);
-            spring.Target = target;
-        }
-
         _musicReturnWidth = Math.Clamp(origin.Width, CompactMediaWidth, MaxCompactMediaWidth);
         _fadingInBottomPlayer = true;
         SetPlayerLayer(Shared, true, 0);
-        Seed(_width, origin.Width);
-        Seed(_height, Math.Max(origin.Height, MinPillSize));
-        Seed(_radius, origin.Height / 2);
-        Seed(_islandShift, (origin.Left + origin.Width / 2 - HostWidth / 2) * scale);
-        Seed(_islandShiftY, origin.Top * scale);
+        SeedGrowth(_width, origin.Width);
+        SeedGrowth(_height, Math.Max(origin.Height, MinPillSize));
+        SeedGrowth(_radius, origin.Height / 2);
+        SeedGrowth(_islandShift, (origin.Left + origin.Width / 2 - HostWidth / 2) * scale);
+        SeedGrowth(_islandShiftY, origin.Top * scale);
         StartShapeLoop();
     }
 

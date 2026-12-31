@@ -34,10 +34,14 @@ public partial class MainWindow
     void SyncShelf()
     {
         int count = _shelf.Items.Count;
-        BubbleShelfText.RollDown = MenuShelf.RollDown = count < _shownShelfCount;
+        BubbleShelfText.RollDown = count < _shownShelfCount;
         _shownShelfCount = count;
         if (count > 0) BubbleShelfText.Text = count.ToString();
-        MenuShelf.Text = count > 0 ? count.ToString() : "";
+        if (_views.ContainsKey(View.Menu))
+        {
+            MenuShelf.RollDown = BubbleShelfText.RollDown;
+            MenuShelf.Text = count > 0 ? count.ToString() : "";
+        }
         if (_views.ContainsKey(View.Shelf)) RefreshShelfTiles();
         UpdateTargets();
     }

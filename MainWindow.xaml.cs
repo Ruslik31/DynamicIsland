@@ -146,7 +146,7 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         Width *= LargestScale / 100.0;
-        Height = Height * LargestScale / 100.0 + LargestGap;
+        Height = CompactWindowHeight;
 
         _dim = BrushResource("Dim");
         _orange = BrushResource("Orange");
@@ -170,12 +170,7 @@ public partial class MainWindow : Window
             [View.MediaBig] = MediaBigView,
             [View.IdleBig] = IdleBigView,
             [View.TimerBig] = TimerBigView,
-            [View.TimerSet] = TimerSetView,
             [View.RecordBig] = RecordBigView,
-            [View.RecordSet] = RecordSetView,
-            [View.Menu] = MenuView,
-            [View.Place] = PlaceView,
-            [View.Qr] = QrView,
             [View.Loading] = LoadingView,
             [View.Voice] = VoiceView,
             [View.VoiceBig] = VoiceBigView,
@@ -252,6 +247,7 @@ public partial class MainWindow : Window
         ApplyShelfTint();
         TuneDragSprings(false);
         _ticker.Tick += (_, _) => OnTick();
+        SizeChanged += (_, _) => _glass.Place();
         Loaded += OnLoaded;
         Deactivated += OnDeactivated;
     }
@@ -286,7 +282,6 @@ public partial class MainWindow : Window
         SeekPlain.Glow = SeekLines.Glow = Settings.SeekGlow;
         PlayerMatrix.Rounding = PillShapes[View.MediaBig].Radius;
         SyncBackdrop();
-        SyncTimerPresets();
         foreach (FrameworkElement icon in new FrameworkElement[] { PlayIcon, PauseIcon, TimerPlayIcon, TimerPauseIcon })
         {
             icon.RenderTransformOrigin = new Point(0.5, 0.5);
@@ -795,12 +790,12 @@ public partial class MainWindow : Window
         View.VoiceBig => PillShapes[view] with { Height = VoiceBigView.Height },
         View.Media => PillShapes[view] with { Width = _compactMediaWidth },
         View.MediaBig when _playerHasLyricRoom => PillShapes[view] with { Height = PlayerHeight + PlayerLyricsHeight },
-        View.RecordSet => PillShapes[view] with { Width = RecordSetView.Width },
+        View.RecordSet when _views.TryGetValue(view, out var record) => PillShapes[view] with { Width = record.Width },
         View.Update when _views.TryGetValue(view, out var update) => PillShapes[view] with { Height = update.Height },
         View.Activities when _views.TryGetValue(view, out var activities) => PillShapes[view] with { Height = activities.Height },
         View.Weather when _views.TryGetValue(view, out var weather) => PillShapes[view] with { Height = weather.Height },
         View.Mixer when _views.TryGetValue(view, out var mixer) => PillShapes[view] with { Height = mixer.Height },
-        View.Place => PillShapes[view] with { Height = PlaceView.Height },
+        View.Place when _views.TryGetValue(view, out var place) => PillShapes[view] with { Height = place.Height },
         View.Look when _views.TryGetValue(view, out var look) => PillShapes[view] with { Height = look.Height },
         View.Discord => PillShapes[view] with { Height = DiscordPage.Height },
         _ => PillShapes[view],
@@ -866,7 +861,7 @@ public partial class MainWindow : Window
 
     void ApplyShelfTint()
     {
-        BubbleShelfIcon.Fill = BubbleShelfText.Foreground = MenuShelf.Foreground = _shelfTint;
+        BubbleShelfIcon.Fill = BubbleShelfText.Foreground = _shelfTint;
     }
 
     void ReturnFromAway()
