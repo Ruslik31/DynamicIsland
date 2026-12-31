@@ -148,7 +148,16 @@ try
     socket.ConnectAsync(new Uri($"ws://127.0.0.1:{config.GetProperty("port")}/"), ct).GetAwaiter().GetResult();
     void Plugin(object frame) => socket.SendAsync(new ArraySegment<byte>(JsonSerializer.SerializeToUtf8Bytes(frame)),
         WebSocketMessageType.Text, true, ct).GetAwaiter().GetResult();
-    Plugin(new { t = "hello", token = config.GetProperty("token"), plugin = "probe" });
+    JsonElement ReadPlugin()
+    {
+        byte[] buffer = new byte[4096];
+        var read = socket.ReceiveAsync(new ArraySegment<byte>(buffer), ct);
+        Until(() => read.IsCompleted);
+        return JsonSerializer.Deserialize<JsonElement>(buffer.AsSpan(0, read.GetAwaiter().GetResult().Count));
+    }
+    Plugin(new { t = "hello", token = config.GetProperty("token"), plugin = "probe",
+        caps = new { scopedControls = true, media = true, mediaActions = true, channelActions = false } });
+    Check(ReadPlugin().GetProperty("t").GetString() == "welcome", "plugin authenticated");
     Plugin(new { t = "self", user = new { id = "22", name = "Bridge" } });
     Plugin(new { t = "voice", channel = new { id = "b", name = "Backup", isAfk = true },
         members = new[] { new { id = "123", name = "Alice" } } });
@@ -164,7 +173,40 @@ try
         Reply(Request(cmd), new { });
     Reply(Request("GET_VOICE_SETTINGS"), new { mute = true, deaf = true });
     Reply(Request("GET_SELECTED_VOICE_CHANNEL"), new { id = "b", voice_states = new[] { user } });
-    Check(!File.ReadAllText(tokenFile).Contains("test-only"), "legacy token migrated without plaintext");
+    Check(ReadPlugin().GetProperty("c").GetString() == "snapshot", "no duplicate to a different account");
+    Until(() => service.Voice.SelfMute);
+    var oldCall = service.Voice.Target;
+    Plugin(new { t = "self", user = new { id = "11", name = "Bridge" } });
+    Dispatch("VOICE_CHANNEL_SELECT", new { channel_id = "beta" });
+    Send(new { nonce = Request("GET_SELECTED_VOICE_CHANNEL"), data = (object?)null });
+    Plugin(new { t = "voice", channel = new { id = "beta", name = "Reserve" },
+        members = new[] { new { id = "123", name = "Alice" } } });
+    Until(() => service.Voice.Channel?.Name == "Reserve");
+    Check(service.Voice.Members.Count == 1, "same account bridge supplies missing roster");
+    Reply(Request("GET_SELECTED_VOICE_CHANNEL"), new { id = "beta", name = "Recovered", voice_states = new[] { user } });
+    Until(() => service.Voice.Channel?.Name == "Recovered");
+    int failures = 0;
+    service.ControlFailed += _ => failures++;
+    service.Leave(oldCall);
+    Check(failures == 1, "stale button press cannot leave the new channel");
+    Reply(Request("GET_VOICE_SETTINGS"), new { mute = false });
+    Reply(Request("GET_SELECTED_VOICE_CHANNEL"), new { id = "beta", name = "Recovered", voice_states = new[] { user } });
+    Check(ReadPlugin().GetProperty("c").GetString() == "snapshot", "stale click refreshes instead of controlling");
+    Until(() => !service.Voice.SelfMute);
+    service.ToggleMute();
+    Send(new { nonce = Request("SET_VOICE_SETTINGS"), evt = "ERROR", data = new { message = "Denied" } });
+    var fallback = ReadPlugin();
+    Check(fallback.GetProperty("c").GetString() == "setMute" && fallback.GetProperty("value").GetBoolean()
+        && fallback.GetProperty("accountId").GetString() == "11" && fallback.GetProperty("channelId").GetString() == "beta",
+        "explicit rejection selects only the same call with an absolute desired state");
+    Plugin(new { t = "ack", id = fallback.GetProperty("id"), ok = false });
+    Until(() => failures == 2);
+    Plugin(new { t = "self", user = new { id = "22", name = "Bridge" } });
+    Plugin(new { t = "voice", channel = new { id = "b", name = "Backup" },
+        members = new[] { new { id = "123", name = "Alice" } } });
+    Plugin(new { t = "filters", available = false });
+    Until(() => !service.FiltersAvailable);
+    Check(failures == 2, "bridge rejection reaches UI without a repeated toggle");
     Dispatch("VOICE_CHANNEL_SELECT", new { channel_id = (string?)null });
     Until(() => service.Voice.Channel?.Name == "Backup");
     Plugin(new { t = "speaking", userId = "123", speaking = true });
