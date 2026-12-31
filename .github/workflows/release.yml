@@ -19,6 +19,10 @@ jobs:
         with:
           dotnet-version: 8.0.x
 
+      - name: Verify core and bridge
+        shell: pwsh
+        run: ./tools/check-local.ps1 -Headless
+
       - name: Publish
         shell: pwsh
         run: >
@@ -29,6 +33,14 @@ jobs:
           -p:DebugType=none
           -p:Version=$($env:TAG.TrimStart('v'))
           -o out
+
+      - name: Verify version and assets
+        shell: pwsh
+        run: |
+          if ($env:TAG -notmatch '^v\d+\.\d+\.\d+$') { throw 'Expected vX.Y.Z' }
+          $exe = Get-Item out/DiscordIsland.exe -ErrorAction Stop
+          $plugin = Get-Item plugin/DiscordIslandBridge.plugin.js -ErrorAction Stop
+          if (!$exe.Length -or !$plugin.Length -or $exe.VersionInfo.FileVersion -ne ($env:TAG.Substring(1) + '.0')) { throw 'Invalid release assets' }
 
       - name: Create release
         shell: pwsh

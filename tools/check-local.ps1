@@ -1,3 +1,4 @@
+param([switch]$Headless)
 $ErrorActionPreference = 'Stop'
 Push-Location (Join-Path $PSScriptRoot '..')
 try {
@@ -10,8 +11,11 @@ try {
     foreach ($project in 'UpdaterProbe', 'VoiceProbe', 'CoreProbe') {
         Invoke-IslandCheck dotnet @('run', '-c', 'Release', '--project', "tools/$project")
     }
+    Invoke-IslandCheck dotnet @('run', '-c', 'Release', '--no-build', '--project', 'tools/CoreProbe', '--', '--lyrics-offline')
     Invoke-IslandCheck node @('--check', 'plugin/DiscordIslandBridge.plugin.js')
     Invoke-IslandCheck node @('tools/plugin-probe.cjs')
+    if ($Headless) { return }
+    Invoke-IslandCheck dotnet @('run', '-c', 'Release', '--no-build', '--project', 'tools/CoreProbe', '--', '--preview', '--player-policies')
     Invoke-IslandCheck dotnet @('run', '-c', 'Release', '--no-build', '--project', 'tools/CoreProbe', '--', '--preview')
     Invoke-IslandCheck dotnet @('run', '-c', 'Release', '--no-build', '--project', 'tools/CoreProbe', '--', '--preview', '--outside')
     Invoke-IslandCheck dotnet @('run', '-c', 'Release', '--no-build', '--project', 'tools/CoreProbe', '--', '--preview', '--display')
