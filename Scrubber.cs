@@ -40,7 +40,16 @@ public sealed class Scrubber : FrameworkElement
 
     public double Minimum { get; set; }
 
-    public double Maximum { get; set; } = 1;
+    double _maximum = 1;
+    public double Maximum
+    {
+        get => _maximum;
+        set
+        {
+            _maximum = value;
+            Set(Value, false);
+        }
+    }
 
     public double Step { get; set; } = 1;
 
@@ -50,7 +59,8 @@ public sealed class Scrubber : FrameworkElement
         nameof(Level), typeof(double), typeof(Scrubber), new PropertyMetadata(0d, (sender, e) =>
         {
             var slider = (Scrubber)sender;
-            if (!slider.IsMouseCaptured) slider.Set((double)e.NewValue, false);
+            // The containing row owns mouse capture during a drag.
+            if (!slider._dragging) slider.Set((double)e.NewValue, false);
         }));
 
     public double Level
@@ -123,7 +133,7 @@ public sealed class Scrubber : FrameworkElement
 
     double OnScreen(double x) => PointToScreen(new Point(x, 0)).X;
 
-    double ShareOf(double value) => Math.Clamp((value - Minimum) / (Maximum - Minimum), 0, 1);
+    double ShareOf(double value) => Maximum <= Minimum ? 0 : Math.Clamp((value - Minimum) / (Maximum - Minimum), 0, 1);
 
     double Travel() => Math.Max(1, ActualWidth - KnobWidth);
 

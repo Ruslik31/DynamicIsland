@@ -311,6 +311,7 @@ public partial class MainWindow
         for (int i = 0; i < _playerRows.Length; i++)
         {
             Lyric row = _playerRows[i].Row;
+            if (Math.Abs(i - Math.Max(index, 0)) > VisibleLineRange) row.ReleaseParting();
             if (i == index || i == was) HighlightLine(row, i == index, fade);
             if (i != index && Math.Abs(i - index) <= BlurredLineRange && Settings.LyricEffects) BlurLine(row, UnsungLineBlur, fade);
             else if (i == index) BlurLine(row, 0, fade);

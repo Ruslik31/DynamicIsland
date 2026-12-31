@@ -79,6 +79,12 @@ public partial class MainWindow
             return false;
         }
 
+        Point? pointer = SeekArea.IsMouseOver || _scrubbing ? Mouse.GetPosition(SeekArea) : null;
+        return AdvancePlayerSeek(dt, pointer);
+    }
+
+    bool AdvancePlayerSeek(double dt, Point? pointer)
+    {
         double now = _clock.Elapsed.TotalSeconds;
         TimeSpan duration = _media.Duration;
         bool known = duration.TotalSeconds >= 1;
@@ -88,8 +94,6 @@ public partial class MainWindow
         double shown = _scrubbing || now < _scrubHeldUntil ? _scrubFraction : played;
 
         double track = SeekArea.ActualWidth > 0 ? SeekArea.ActualWidth : SeekTrackWidth;
-        Point? pointer = SeekArea.IsMouseOver || _scrubbing ? Mouse.GetPosition(SeekArea) : null;
-
         _seekFill.Target = track * shown;
         bool moving = _seekFill.Advance(dt);
 
@@ -111,11 +115,10 @@ public partial class MainWindow
         ApplySeekOvershoot(track);
 
         double bass = SeekBass(_media.IsPlaying);
-        SeekPlain.Thickness = SeekLines.Thickness = Math.Max(_seekHeight.Value, MinSeekHeight);
-        SeekPlain.Fill = SeekLines.Fill = Math.Clamp(_seekFill.Value, 0, track);
         MarkLineStarts(duration);
-        moving |= SeekPlain.Advance(dt, pointer, _scrubbing, Settings.SeekHover, _seekFill.Velocity, _media.IsPlaying, bass);
-        moving |= SeekLines.Advance(dt, pointer, _scrubbing, Settings.SeekHover, _seekFill.Velocity, _media.IsPlaying, bass);
+        // The incoming bar needs current data even on the first frame of the cross-fade.
+        if (!_seekLined || SeekPlain.Opacity > 0) moving |= AdvanceBar(SeekPlain);
+        if (_seekLined || SeekLines.Opacity > 0) moving |= AdvanceBar(SeekLines);
         FillSungLine();
         AdvancePlayerLyrics(now, dt);
 
@@ -127,10 +130,17 @@ public partial class MainWindow
             PosText.Text = counted ? FormatTime(at) : NoTime;
             RemText.Text = known ? "-" + FormatTime(duration - at) : NoTime;
         }
-        if (moving || _media.IsPlaying || pointer.HasValue || _scrubbing || now < _scrubHeldUntil || _playerScrolling)
+        if (moving || _media.IsPlaying || _scrubbing || now < _scrubHeldUntil || _playerScrolling)
             return true;
         _lastSeekState = SeekState;
         return false;
+
+        bool AdvanceBar(LineBar bar)
+        {
+            bar.Thickness = Math.Max(_seekHeight.Value, MinSeekHeight);
+            bar.Fill = Math.Clamp(_seekFill.Value, 0, track);
+            return bar.Advance(dt, pointer, _scrubbing, Settings.SeekHover, _seekFill.Velocity, _media.IsPlaying, bass);
+        }
     }
 
     void ApplySeekOvershoot(double track)
